@@ -346,30 +346,31 @@ func draft():
 	draw_texture_rect(GLADE,Rect2(0,0,1440,810),false,Color.WHITE)
 	box(0,0,1440,810,Color("021217cb"))
 	label("B R I A R W A K E",720,80,44,GOLD,0,TITLE)
-	label("Choose your hero",720,132,31,WHITE,0,TITLE)
-	label("Select a portrait or press 1–6",720,166,16,DULL)
-	for i in 6:
-		var x=112+205*i
-		var chosen=me.choice==i
-		var hot=Rect2(x,198,191,254).has_point(cursor)
+	label("Alliance    vs    Horde",720,132,31,WHITE,0,TITLE)
+	label("You lead the Alliance as Sky Assist",720,166,16,DULL)
+	for side in 2:
+		var i=g.TEAM_HEROES[side]
+		var x=[412,837][side]
+		var chosen=side==0
 		var color=g.TONES[i]
-		panel(x,198,191,254,color if chosen or hot else LINE,Color("16413b") if chosen else Color("0d2429f5"),11)
+		panel(x,198,191,254,color if chosen else LINE,Color("16413b") if chosen else Color("0d2429f5"),11)
 		if chosen:
 			box(x+17,198,157,3,color)
 		disk(Vector2(x+95,301),77,Color(color,0.105))
 		portrait(i,Vector2(x+95,302),162)
 		label(g.NAMES[i],x+95,405,23,color if chosen else WHITE,0,TITLE)
-		label(["Mateusz","Control","Guardian","Sustain","Brewer","Tauren"][i],x+95,431,14,DULL)
+		label(g.TEAM_NAMES[side]+("    •    You" if chosen else "    •    Opponent"),x+95,431,14,DULL)
+	label("VS",720,330,30,GOLD,0,TITLE)
 	panel(280,474,880,138,LINE)
 	var kit=g.HERO_INFO[me.choice]
 	for j in 3:
 		label(["TRAIT",g.skill_key(me,0)+"   "+g.SKILLS[me.choice],"V   "+g.SPECIALS[me.choice]][j],314,510+39*j,16,g.TONES[me.choice],-1)
 		label(kit[j],512,510+39*j,16,WHITE,-1)
 	panel(388,635,296,60,MINT if a.practice else LINE)
-	label("T    Solo practice" if a.practice else "T    Rival match",536,673,19,MINT if a.practice else WHITE)
+	label("T    Solo practice" if a.practice else "T    Horde bot match",536,673,19,MINT if a.practice else WHITE)
 	panel(712,635,338,60,GOLD,Color("20534b") if Rect2(712,635,338,60).has_point(cursor) else Color("154438"))
 	label("Enter arena     /     Enter",881,673,19,GOLD)
-	label("Practice    •    G adds 50,000 gold    •    L adds a level    •    Rival disabled" if a.practice else "45 minutes    •    137 neutral placements    •    114 towers    •    One rival bot",720,745,16,DULL)
+	label("Practice    •    G adds 50,000 gold    •    L adds a level    •    Rival disabled" if a.practice else "45 minutes    •    137 neutral placements    •    114 towers    •    One Horde bot",720,745,16,DULL)
 
 func portrait(id,p,size):
 	var region=Rect2((id%3)*512,floori(id/3.0)*512,512,512)
@@ -452,14 +453,14 @@ func header():
 	hdr_btn(8,108,"Menu   F10")
 	hdr_btn(123,107,"Sound off" if a.muted else "Sound on")
 	diamond(Vector2(256,20),6,MINT)
-	label("West    /    "+me.title,274,26,15,WHITE,-1)
+	label(g.TEAM_NAMES[me.team]+"    /    "+me.title,274,26,15,WHITE,-1)
 	for i in 2:
 		var x=482+324*i
 		var c=g.cores[i]
 		if not g.visible_unit(c):
-			label("East     •     In fog",x+76,22,14,DULL)
+			label(g.TEAM_NAMES[i]+"     •     In fog",x+76,22,14,DULL)
 			continue
-		label(("West" if i==0 else "East")+"   "+str(ceili(c.hp)),x+76,19,13,WHITE)
+		label(g.TEAM_NAMES[i]+"   "+str(ceili(c.hp)),x+76,19,13,WHITE)
 		bar(x,25,152,6,c.hp/c.max_hp,Color("418af1") if i==0 else RED)
 	var center=Vector2(720,22)
 	for j in range(12):
@@ -540,7 +541,7 @@ func face(u):
 	for i in 2:
 		var y=754+i*21
 		if u.kind=="shop" or (i==1 and u.kind!="hero"):
-			label(("Merchant" if i==0 else ("Allied" if u.team==0 else "Enemy")) if u.kind=="shop" else ("Neutral hostile" if u.team==2 else ("Allied" if u.team==0 else "Enemy")),395,y+14,14,GOLD if u.team==2 else WHITE)
+			label(("Merchant" if i==0 else g.TEAM_NAMES[u.team]) if u.kind=="shop" else ("Neutral hostile" if u.team==2 else g.TEAM_NAMES[u.team]),395,y+14,14,GOLD if u.team==2 else WHITE)
 			continue
 		var value=u.hp if i==0 else u.mana
 		var full=u.max_hp if i==0 else u.max_mana
@@ -707,7 +708,7 @@ func hud():
 		unit_stats(selected)
 	frame(898,599,188,211)
 	var bag=selected if selected.kind=="hero" else me
-	label("Inventory" if bag==me else "Rival gear",992,623,18,GOLD,0,TITLE)
+	label("Inventory" if bag==me else bag.title+" gear",992,623,18,GOLD,0,TITLE)
 	for i in 6:
 		var p=slot_pos(i)
 		var id=bag.slots[i]
@@ -991,7 +992,7 @@ func pause_menu():
 	label("Next wave in %ds    •    %d camps cleared" % [ceili(g.next_wave),me.clears],720,356,17,DULL)
 	button(376,"Resume   /   Esc")
 	button(442,"New match   /   R")
-	label("T   Rival match      •      C   Heroes" if a.practice else "T   Solo practice      •      C   Heroes",720,531,14,DULL)
+	label("T   Horde bot match      •      C   Matchup" if a.practice else "T   Solo practice      •      C   Matchup",720,531,14,DULL)
 
 func results():
 	shade()
@@ -1005,8 +1006,8 @@ func results():
 	label(reason,720,265,17,WHITE)
 	line(Vector2(430,289),Vector2(1010,289),LINE)
 	var s = g.stats
-	var rows = [["Keep HP    /    Ally vs rival","%d    /    %d" % [g.cores[0].hp,g.cores[1].hp]],
-		["Camp clears    /    Your team vs rival","%d    /    %d" % [g.team_clears(0),g.team_clears(1)]],
+	var rows = [["Keep HP    /    Alliance vs Horde","%d    /    %d" % [g.cores[0].hp,g.cores[1].hp]],
+		["Camp clears    /    Alliance vs Horde","%d    /    %d" % [g.team_clears(0),g.team_clears(1)]],
 		["Time in boss fights","%.1f seconds" % s.boss_time],
 		["Elite drops    /    Rolls","%d    /    %d" % [s.attempts-s.misses,s.attempts]],
 		["Kills    /    Deaths","%d    /    %d" % [s.kills,s.deaths]]]
@@ -1014,7 +1015,7 @@ func results():
 		label(rows[i][0],440,327+i*40,17,DULL,-1)
 		label(rows[i][1],1000,327+i*40,18,WHITE,1)
 	button(538,"Hunt again   /   R")
-	label("C    Change hero",720,620,15,DULL)
+	label("C    Matchup screen",720,620,15,DULL)
 
 # Shared across native and offline players. Inputs use logical viewport coordinates.
 func action(i):
@@ -1132,10 +1133,6 @@ func click(p,right):
 	g=a.game
 	me=g.player_hero()
 	if a.drafting:
-		for i in 6:
-			if Rect2(112+i*205,198,191,254).has_point(p):
-				a.choose(i)
-				return
 		if Rect2(388,635,296,60).has_point(p):
 			a.practice=not a.practice
 			a.reset()

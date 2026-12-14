@@ -113,9 +113,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if drafting:
-			if event.keycode>=KEY_1 and event.keycode<=KEY_6:
-				choose(event.keycode-KEY_1)
-			elif event.keycode==KEY_T:
+			if event.keycode==KEY_T:
 				practice=not practice
 				reset()
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]:

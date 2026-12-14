@@ -4,6 +4,9 @@ extends RefCounted
 
 const LIMIT = 2700.0
 const LANE = 0.0
+# The two sides and the one hero each side plays. Heroes 1 to 4 are hidden.
+const TEAM_NAMES = ["Alliance","Horde"]
+const TEAM_HEROES = [0,5]
 const NAMES = ["Sky Assist","Frost Mage","Paladin","Dreadlord","Alchemist","Chieftain"]
 const SKILLS = ["Holy Edict","Frost Nova","Holy Light","Swarm","Acid Bomb","Shock Wave"]
 const SPECIALS = ["Generate","Frost Wave","Call to Arms","Inferno","Transmute","Reincarnation"]
@@ -557,7 +560,6 @@ var move_vector = Vector2.ZERO
 var next_id = 0
 var team_size = 1
 var bots = true
-var picks = []
 var player_id = 0
 var stats = {"hunts":0, "attempts":0, "boss_time":0.0, "misses":0, "steals":0, "kills":0, "deaths":0}
 
@@ -573,7 +575,6 @@ func _init(options = {}):
 		rng.randomize()
 	team_size = clampi(options.get("team_size",1),1,5)
 	bots = options.get("bots",true)
-	picks = options.get("picks",[])
 	for team in 2:
 		for seat in team_size:
 			add_hero(team,seat)
@@ -616,21 +617,21 @@ func _init(options = {}):
 
 # Seat 0 on team 0 is the hero on this computer. With bots off, every seat is
 # a human hero that only moves when an order names it, which is how a future
-# server will run real players. Bots are a demo and test tool. picks lists a
-# hero choice for each seat, team 0 first.
+# server will run real players. Bots are a demo and test tool.
+# Each team has one hero: Sky Assist for the Alliance, Chieftain for the Horde.
+# The selected option only exists so tests can still try the four hidden heroes.
 func add_hero(team,seat):
 	var bot=bots and (team!=0 or seat>0)
 	var start=SPAWN[team] if seat==0 else nav.snap(SPAWN[team]+Vector2(0,[0,-150,150,-300,300][seat]))
 	var h = unit("hero", team, start, HERO_HP, HERO_DAMAGE)
-	var index=team*team_size+seat
-	var choice = 6 if bot else (picks[index] if index<picks.size() else selected)
+	var choice = selected if team==0 and seat==0 else TEAM_HEROES[team]
 	h.merge({"seat":seat,"bot":bot,"choice":choice,"spell":0.0,"cast_time":0.0,"rage":0.0,"reborn":false,"gift":"","goal":h.pos, "focus":null, "chase":false, "burst":0.0, "blink":0.0,
 		"hide":0, "moss":0, "shard":0, "hearts":0,
 		"channel":0.0, "port":null, "port_id":-1, "tele_cd":0.0, "queued":-1, "cast_target":null, "cast_point":h.pos, "cast_item":-1, "patrol":[], "immune":0.0, "crowns":0, "fangs":0, "hits":0,
 		"retreat":false, "walking":false, "clears":0, "facing":1 if team==0 else -1})
 	heroes.append(h)
 	h.merge({"slots":[-1,-1,-1,-1,-1,-1],"tier":1,"xp":0,"gold":3000,"armor":0,"mana":0.0,"max_mana":1,"strength":0,"agility":0,"intellect":0,"speed":0,"reach":REACH[choice],"interval":1.0,"route":[],"next":0,"heading":Vector2(1 if team==0 else -1,0),"refresh":0.0,"aim":h.pos,"attack_move":false,"hold":false,"wants":null})
-	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[choice] if not bot else ("Ally" if team==0 else "Rival"),"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
+	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[choice],"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
 	derive(h)
 	h.hp=h.max_hp
 	h.mana=h.max_mana
@@ -1629,7 +1630,7 @@ func hit(source, victim, damage, magic=false):
 			sounds.append("down")
 		elif victim.team!=player_hero().team:
 			stats.kills += 1
-			tell("Rival down   •   Push for 7 seconds",TEAL)
+			tell("Horde hero down   •   Push for 7 seconds",TEAL)
 	fx("ring",victim.pos,Vector2(49,0),GOLD,0.36)
 
 func nearest(origin, options, radius):

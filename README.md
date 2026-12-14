@@ -1,6 +1,6 @@
 # Briarwake • Phase 4
 
-An offline, low-poly 3D MOBA for one player. Choose one of six heroes. Push with allied troops to earn levels, or leave the lane to hunt for a rare drop. Break the east keep before the rival takes yours.
+An offline, low-poly 3D MOBA for one player. You play Sky Assist for the Alliance against Chieftain and the Horde. Push with allied troops to earn levels, or leave the lane to hunt for a rare drop. Break the Horde keep before they take yours.
 
 ## Play
 
@@ -12,7 +12,7 @@ An offline, low-poly 3D MOBA for one player. Choose one of six heroes. Push with
 
 ## First match
 
-1. Choose **Sky Assist** with **1**. Press **T** for solo practice or leave the rival enabled. Press **Enter** to spawn.
+1. You play **Sky Assist** for the Alliance. Press **T** for solo practice or leave the Horde bot enabled. Press **Enter** to spawn.
 2. Press **O**, then **X** to learn Holy Edict. You get one point to start and one per level. A skill appears on the bottom row once learned. A dim icon with a blue underline means you need more mana.
 3. Left-click the striped **Market** stall to the left of your hero. The Staff of Teleportation is the second item and costs **150 gold**. Click it, then press **F1**. The first purchase or movement order starts the clock.
 4. Left-click the staff in your inventory. Pan with the screen edges, arrow keys or minimap. Left-click a blue Footman, tower or keep in the main view. The staff channels for **four seconds** and lands beside the target at its current location. This build uses a 90-second cooldown. A new movement order, a stop command, losing the staff or losing the target interrupts the channel.

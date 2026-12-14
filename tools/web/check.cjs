@@ -67,8 +67,8 @@ started.then(()=>{
  h.mana=1500;left(...slot(11));saw(h.gift&&h.spell>0);
  let loot=g.drops[g.drops.length-1];click(...point(loot,-10));tick(32);saw(h.slots.includes(loot.item)||g.ITEMS[loot.item][15]===1);
  key('escape');if(!a.paused)key('escape');key('t');saw(!a.practice&&!a.started);
- for(let i=0;i<6;i++){
-  key('F10');key('c');left(180+i*205,258);left(860,654);
+ for(const i of [0]){
+  key('F10');key('c');left(860,654);
   saw(!a.drafting&&a.game.heroes[0].choice===i);
   g=a.game;h=g.heroes[0];key('o');key('1');click(985,384);tick(6);viewNow();saw(h.pos.x>g.SPAWN[0].x);
   key('escape');key('r')

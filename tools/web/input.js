@@ -35,7 +35,6 @@ window.addEventListener('keydown',e=>{
  soundReady();keys.add(k==='shift'?'Shift':k);
  
  if(a.drafting){
-  if(/^[1-6]$/.test(k)){a.chosen=Number(k)-1;reset()}
   if(k==='enter')a.drafting=false;
   if(k==='t'){a.practice=!a.practice;reset()}
   return

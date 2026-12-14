@@ -52,7 +52,7 @@ func _initialize():
 	var g=Rules.new({"seed":12})
 	check(g.heroes.size()==2 and g.team_size==1,"Default match is 1v1")
 	check(g.player_hero()==g.heroes[0] and g.is_player(g.heroes[0]) and not g.is_player(g.heroes[1]),"Player hero found by id")
-	check(not g.heroes[0].bot and g.heroes[1].bot and g.heroes[1].title=="Rival","Rival seat is a bot")
+	check(not g.heroes[0].bot and g.heroes[1].bot and g.heroes[1].title=="Chieftain","Horde seat is a bot")
 	check(unique_ids(g),"Every unit has its own id")
 	check(g.find_unit(g.heroes[1].id)==g.heroes[1] and g.find_unit(g.towers[3].id)==g.towers[3] and g.find_unit(0)==null,"Units are found by id")
 	var d=g.ground_item(g.heroes[0].pos,g.ID.I007)
@@ -61,6 +61,7 @@ func _initialize():
 
 	# Five heroes a side. Seat 0 of team 0 is the player and the rest are bots.
 	g=Rules.new({"seed":5,"team_size":5})
+	check(g.team_heroes(0)[4].choice==0 and g.team_heroes(1)[2].choice==5,"Bots play their side's hero")
 	check(g.heroes.size()==10 and g.team_heroes(0).size()==5 and g.team_heroes(1).size()==5,"Ten heroes in a 5v5")
 	var humans=0
 	for h in g.heroes:
@@ -75,18 +76,23 @@ func _initialize():
 	var starts=[]
 	for h in g.heroes:
 		starts.append(h.pos)
+	var travelled=[]
+	for h in g.heroes:
+		travelled.append(0.0)
 	for f in 3000:
 		g.step(0.05)
 		g.sounds.clear()
+		for i in g.heroes.size():
+			travelled[i]=maxf(travelled[i],g.heroes[i].pos.distance_to(starts[i]))
 	var moved=[0,0]
 	for i in g.heroes.size():
 		var h=g.heroes[i]
-		if h.bot and h.pos.distance_to(starts[i])>500:
+		if h.bot and travelled[i]>2000:
 			moved[h.team]+=1
 		if g.living(h) and not g.nav.open_at(h.pos):
 			failures+=1
 			print("FAIL hero on blocked ground")
-	check(moved[0]>=3 and moved[1]>=3,"Bots on both teams take part")
+	check(moved[0]==4 and moved[1]==5,"Bots on both teams take part")
 	check(g.minions.size()>0 and g.elapsed>=149,"A 5v5 match runs for two and a half minutes")
 	check(unique_ids(g),"Ids stay unique as troops spawn and die")
 	g.release_targets()
@@ -96,13 +102,18 @@ func _initialize():
 	cap.release_targets()
 
 	# Human seats only: the setup early online matches will use.
-	g=Rules.new({"seed":3,"team_size":5,"bots":false,"picks":[0,1,2,3,4,5,4,3,2,1]})
+	g=Rules.new({"seed":3,"team_size":5,"bots":false})
 	var bots_left=0
 	for h in g.heroes:
 		if h.bot:
 			bots_left+=1
 	check(bots_left==0 and g.heroes.size()==10,"A 5v5 with no bots")
-	check(g.team_heroes(1)[0].choice==5 and g.team_heroes(1)[0].title==g.NAMES[5] and g.team_heroes(0)[3].choice==3,"Each seat plays its picked hero")
+	var sides=true
+	for h in g.heroes:
+		if h.choice!=g.TEAM_HEROES[h.team]:
+			sides=false
+	check(sides and g.TEAM_HEROES==[0,5],"Alliance plays Sky Assist and Horde plays Chieftain")
+	check(g.team_heroes(1)[0].title=="Chieftain" and g.TEAM_NAMES[1]=="Horde","Horde names")
 	check(g.is_player(g.heroes[0]) and not g.is_player(g.team_heroes(1)[0]),"Only one seat is this computer")
 	var still=[]
 	for h in g.heroes:
