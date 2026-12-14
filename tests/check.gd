@@ -11,7 +11,7 @@ func check(value,desc):
 func _initialize():
 	var g=Rules.new({"seed":51,"rival_enabled":false,"start_items":[]})
 	var h=g.heroes[0]
-	check(h.hp==550 and h.mana==451 and h.power==60 and h.speed==378 and h.gold==3000,"Sky Assist")
+	check(h.hp==550 and h.mana==451 and h.power==60 and h.speed==378 and h.gold==3000,"Brass Deacon")
 	check(g.camps.size()==137 and g.towers.size()==114 and g.stores.size()==12,"Source counts")
 	var reachable=0
 	for creep in g.camps:
@@ -97,10 +97,28 @@ func _initialize():
 	g.xp_gain(h,5100)
 	check(h.tier>=10 and g.learn(h,3),"Learn ultimate")
 	h.mana=h.max_mana
-	g.special(h)
-	check(h.spell==180 and h.gift!="" and h.mana==h.max_mana-1000,"Generate")
 	g.spawn_wave()
 	check(g.minions[-1].title=="Ghoul" and g.minions[37].title=="Archer","Wave upgrade")
+	# Bell of Judgment: damage, stun and a cooldown on a troop in the area.
+	var struck=g.enemy_minions(0)[0]
+	struck.delay=0
+	struck.pos=h.pos+Vector2(150,0)
+	struck.hp=100000
+	struck.max_hp=100000
+	g.update_sight()
+	g.special(h)
+	check(g.pending==3 and g.choose_target(struck.pos,null),"Aim Bell of Judgment")
+	check(h.spell==g.BELL_CD[0] and h.mana==h.max_mana-g.BELL_COST[0] and struck.stun>0 and struck.hp<100000,"Bell of Judgment")
+	# Censure marks: marked enemies take 20% more from the other side.
+	struck.censure=1.0
+	var before_hit=struck.hp
+	g.hit(h,struck,100,true)
+	check(before_hit-struck.hp==120,"Censure mark")
+	# Last Rites detonates on a weakened enemy.
+	struck.censure=0.0
+	struck.hp=1000
+	g.last_rites(h,struck,1)
+	check(struck.hp==1000-313,"Last Rites execute")
 	g.release_targets()
 	g=Rules.new({"seed":8,"rival_enabled":false,"start_items":[]})
 	h=g.heroes[0]

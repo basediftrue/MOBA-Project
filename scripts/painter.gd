@@ -548,7 +548,7 @@ func draft():
 	box(0,0,1440,810,Color("021217cb"))
 	label("P R O J E C T   O P A",720,80,44,GOLD,0,TITLE)
 	label("Alliance    vs    Horde",720,132,31,WHITE,0,TITLE)
-	label("You lead the Alliance as Sky Assist",720,166,16,DULL)
+	label("You lead the Alliance as "+g.NAMES[g.TEAM_HEROES[0]],720,166,16,DULL)
 	for side in 2:
 		var i=g.TEAM_HEROES[side]
 		var x=[412,837][side]
@@ -871,9 +871,9 @@ func skill_tip(col):
 		var effect=g.ENDURANCE[next_rank-1]
 		detail+="    +%d%% move    •    +%d%% attack speed    •    900 range" % [roundi(effect[0]*100),roundi(effect[1]*100)]
 	elif i==2 and me.choice==0:
-		detail+="    50 mana    •    %.1fs cooldown" % g.BLINK_TIME[next_rank-1]
+		detail+="    %d heal    •    %d damage    •    %d mana    •    %ds cooldown" % [100+70*next_rank,75+50*next_rank,65+10*next_rank,g.RITES_CD]
 	elif i==3 and me.choice==0:
-		detail+="    %d mana    •    %ds cooldown" % [[1000,1500,2500][next_rank-1],[180,220,270][next_rank-1]]
+		detail+="    %d damage    •    %.2fs stun    •    %d mana    •    %ds cooldown" % [100*next_rank,1.0+0.25*next_rank,g.BELL_COST[next_rank-1],g.BELL_CD[next_rank-1]]
 	elif i==3 and me.choice==5:
 		detail="Passive    •    Revives on a fatal hit"
 	elif i==4:

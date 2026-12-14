@@ -7,11 +7,11 @@ const LANE = 0.0
 # The two sides and the one hero each side plays. Heroes 1 to 4 are hidden.
 const TEAM_NAMES = ["Alliance","Horde"]
 const TEAM_HEROES = [0,5]
-const NAMES = ["Sky Assist","Frost Mage","Paladin","Dreadlord","Alchemist","Chieftain"]
-const SKILLS = ["Holy Edict","Frost Nova","Holy Light","Swarm","Acid Bomb","Shock Wave"]
-const SPECIALS = ["Generate","Frost Wave","Call to Arms","Inferno","Transmute","Reincarnation"]
+const NAMES = ["Brass Deacon","Frost Mage","Paladin","Dreadlord","Alchemist","Chieftain"]
+const SKILLS = ["Censure","Frost Nova","Holy Light","Swarm","Acid Bomb","Shock Wave"]
+const SPECIALS = ["Bell of Judgment","Frost Wave","Call to Arms","Inferno","Transmute","Reincarnation"]
 const HERO_INFO = [
- ["Endurance Aura speeds up nearby allies.", "Holy Edict deals 35% more damage to a lone target.", "Generate items at levels 10, 20 and 30."],
+ ["Litany of Haste speeds up nearby allies.", "Censure marks enemies so allies hit them 20% harder.", "Bell of Judgment stuns and silences a wide area."],
  ["Brilliance restores mana.", "Frost Nova delays enemy attacks.", "Frost Wave damages and stuns nearby enemies."],
  ["Steadfast Presence grants armor.", "Holy Light strikes and heals nearby allies.", "Call two guardians into battle."],
  ["Vampiric Aura heals you and nearby melee troops.", "Swarm drains life from enemies in its area.", "Inferno summons an empowered guardian."],
@@ -81,6 +81,14 @@ const EDICT = [
 	[1180,770,23],
 	[1240,810,24]
 ]
+# Brass Deacon. These numbers are first guesses to tune in play.
+const CENSURE_MARK = 4.0
+const CENSURE_BONUS = 1.2
+const RITES_CD = 9.0
+const RITES_EXECUTE = 0.3
+const BELL_RADIUS = 450.0
+const BELL_COST = [150,200,250]
+const BELL_CD = [100,85,70]
 const BLINK_TIME = [
 	30.0,
 	29.1,
@@ -624,7 +632,7 @@ func _init(options = {}):
 # Seat 0 on team 0 is the hero on this computer. With bots off, every seat is
 # a human hero that only moves when an order names it, which is how a future
 # server will run real players. Bots are a demo and test tool.
-# Each team has one hero: Sky Assist for the Alliance, Chieftain for the Horde.
+# Each team has one hero: Brass Deacon for the Alliance, Chieftain for the Horde.
 # The selected option only exists so tests can still try the four hidden heroes.
 func add_hero(team,seat):
 	var bot=bots and (team!=0 or seat>0)
@@ -648,7 +656,7 @@ func add_hero(team,seat):
 # Each row maps the map's Z X C V bindings to the hero's internal skills.
 const KEYS=["Z","X","C","V","B"]
 const ROWS=[[1,0,2,3],[0,2,1,3],[0,2,1,3],[0,2,1,3],[2,1,0,3],[0,2,1,3]]
-const SPELL_RANGE=[[850,0,1000,0],[725,0,1000,1100],[800,0,280,650],[950,0,425,1000],[850,0,1025,750],[900,0,0,0]]
+const SPELL_RANGE=[[850,0,700,900],[725,0,1000,1100],[800,0,280,650],[950,0,425,1000],[850,0,1025,750],[900,0,0,0]]
 const TELEPORT_ITEMS=["stel","I03U","I047"]
 const TELEPORT_TIME=4.0
 # The original map: 4 second channel, 15 second cooldown.
@@ -747,8 +755,12 @@ func cast_name(h,i):
 func prompt(h,i):
 	if i==4:
 		return "Select an allied troop, tower or keep"
-	if i==5 or (i==2 and h.choice==0):
+	if i==5:
 		return "Select a destination"
+	if i==2 and h.choice==0:
+		return "Select an ally to heal or a weakened enemy"
+	if i==3 and h.choice==0:
+		return "Select an area"
 	if i==3 and h.choice==4:
 		return "Select an enemy troop"
 	if (i==2 and h.choice==4) or (i==3 and h.choice in [2,3]):
@@ -766,6 +778,9 @@ func begin_cast(i,item=-1):
 	if not living(h):
 		return false
 	if i<4 and (h.ranks[i]==0 or passive(h,i)):
+		return false
+	if i<4 and h.silence>0:
+		tell("Silenced",LILAC)
 		return false
 	cancel_aim()
 	if h.channel>0:
@@ -794,14 +809,14 @@ func valid_port(u,team=0):
 func target_ok(h,i,u):
 	if i==4:
 		return valid_port(u,h.team)
-	if i==5 or (i==2 and h.choice==0):
+	if i==5:
 		return true
-	if (i==3 and h.choice in [2,3]) or (i==2 and h.choice==4):
+	if (i==3 and h.choice in [0,2,3]) or (i==2 and h.choice==4):
 		return true
 	if not visible_unit(u) or u.kind=="shop" or (u.team==2 and not u.accessible):
 		return false
-	if i==0 and h.choice==2:
-		return u.kind not in ["tower","core"] and u!=h
+	if (i==0 and h.choice==2) or (i==2 and h.choice==0):
+		return u.kind not in ["tower","core"] and (u!=h or h.choice==0)
 	if u.team==h.team:
 		return false
 	if i==3 and h.choice==4:
@@ -831,7 +846,7 @@ func choose_target(p,u):
 func cast_at(h,i,u,p,item):
 	if not living(h) or h.channel>0 or i<0 or i>6:
 		return false
-	if i<4 and (h.ranks[i]==0 or passive(h,i)):
+	if i<4 and (h.ranks[i]==0 or passive(h,i) or h.silence>0):
 		return false
 	if i<4 and cast_range(h,i)==0:
 		skill_cast(h,i)
@@ -847,11 +862,11 @@ func cast_at(h,i,u,p,item):
 		h.channel=TELEPORT_TIME
 		fx("ring",u.pos,Vector2(145,0),LILAC,0.55)
 		return true
-	if i==5 or (i==2 and h.choice==0):
-		blink(h,p-h.pos,i==5)
+	if i==5:
+		blink(h,p-h.pos,true)
 		return true
 	var end=u.pos if u!=null else p
-	if (i==3 and h.choice in [2,3]) or (i==2 and h.choice==4):
+	if (i==3 and h.choice in [0,2,3]) or (i==2 and h.choice==4):
 		u=null
 	command(h,end)
 	h.queued=i
@@ -923,7 +938,7 @@ func port_step(h,dt):
 func unit(kind, team, pos, hp, damage):
 	next_id+=1
 	return {"id":next_id, "kind":kind, "team":team, "pos":pos, "hp":float(hp), "max_hp":float(hp),
-		"power":damage, "tier":1,"bounty":0,"experience":0,"armor":0,"delay":0.0,"interval":1.08,"corrupt":0.0,"speed":0,"reach":0, "attack":0.0, "flash":0.0, "idle":10.0, "respawn":0.0, "swing":0.0, "acid":0.0}
+		"power":damage, "tier":1,"bounty":0,"experience":0,"armor":0,"delay":0.0,"interval":1.08,"corrupt":0.0,"speed":0,"reach":0, "attack":0.0, "flash":0.0, "idle":10.0, "respawn":0.0, "swing":0.0, "acid":0.0, "stun":0.0, "silence":0.0, "censure":0.0}
 
 
 # The hero this computer controls. Never assume it is heroes[0].
@@ -1008,14 +1023,14 @@ func heal(u, amount):
 
 # Primary, passive, utility, ultimate and attribute training. See ROWS for the command card.
 const TALENTS=[
-	["Holy Edict","Endurance Aura","Blink","Generate","Intelligence"],
+	["Censure","Litany of Haste","Last Rites","Bell of Judgment","Intelligence"],
 	["Frost Nova","Brilliance Aura","Breath of Frost","Frost Wave","Intelligence"],
 	["Holy Light","Steadfast Presence","Crusader Strike","Call to Arms","Strength"],
 	["Carrion Swarm","Vampiric Aura","Sleep","Inferno","Strength"],
 	["Acid Bomb","Chemical Rage","Healing Spray","Transmute","Strength"],
 	["Shockwave","Endurance Aura","War Stomp","Reincarnation","Strength"]]
 const DETAILS=[
-	["Smite in an area. A lone target takes 35% more.","Nearby allies run and attack faster.","Blink to the chosen point.","Create a random ground item."],
+	["Burn a sigil on an area. Marked enemies take 20% more damage from your side for 4s.","Nearby allies run and attack faster.","Heal an ally, or strike an enemy for 2.5x damage below 30% health.","Toll a bell over a wide area: damage, stun and silence."],
 	["Chill enemies around the target.","Restore nearby allies' mana.","Freeze enemies near the selected target.","Stun enemies near the selected unit."],
 	["Heal an ally or strike an enemy.","Nearby allies gain armor.","Smite your target for extra damage.","Summon two guards at the selected point."],
 	["Drain life from enemies in an area.","Nearby melee attacks restore health.","Delay the target's next attack.","Summon a powerful siege escort."],
@@ -1463,12 +1478,12 @@ func ability_cost(h,i):
 		if i==0:
 			return EDICT[rank-1][1]
 		if i==3:
-			return [1000,1500,2500][rank-1]
-		return 50
+			return BELL_COST[rank-1]
+		return 65+10*rank
 	return (125+50*rank) if i==3 else 50+20*rank
 
 func skill_cast(h,i,target=null,dest=Vector2.ZERO):
-	if not living(h) or h.bot or not trained(h,i):
+	if not living(h) or h.bot or not trained(h,i) or h.silence>0:
 		return
 	if (i==3 and h.spell>0) or (i==2 and h.blink>0):
 		return
@@ -1477,7 +1492,7 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 	if i==3 and c==5:
 		tell("Reincarnation is passive")
 		return
-	if i==2 and c in [2,3] and target==null:
+	if i==2 and c in [0,2,3] and target==null:
 		tell("Select a target in range first")
 		return
 	if i==3 and c==4 and (target==null or target.kind!="minion"):
@@ -1486,14 +1501,9 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 	if not spend(h,ability_cost(h,i)):
 		return
 	if i==3:
-		h.spell=[180,220,270][rank-1] if c==0 else SPECIAL_CD[c]
+		h.spell=BELL_CD[rank-1] if c==0 else SPECIAL_CD[c]
 		if c==0:
-			var pool=GENERATE
-			var n=0 if rank==1 else (10 if rank==3 else 0)
-			var id=pool[rng.randi_range(n,9 if rank==1 else pool.size()-1)]
-			h.gift=ITEMS[id][0]
-			ground_item(h.pos+Vector2(153,130),id)
-			tell("Generated "+h.gift+"    •    Right-click to pick up",GOLD)
+			bell(h,dest,rank)
 		elif c in [2,3]:
 			var landing=nav.snap(dest)
 			for j in (2 if c==2 else 1):
@@ -1509,8 +1519,10 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 		else:
 			pulse(h,dest,650,550*rank)
 	else:
-		h.blink=9
-		if c==2:
+		h.blink=RITES_CD if c==0 else 9
+		if c==0:
+			last_rites(h,target,rank)
+		elif c==2:
 			hit(h,target,100*rank+h.power)
 		elif c==3:
 			target.attack=2.0+rank
@@ -1524,6 +1536,33 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 	h.cast_time=0.56
 	fx("prize",h.pos,h.pos,TONES[c],0.6)
 	sounds.append("loot")
+
+# Last Rites heals an ally, or strikes an enemy and detonates for 2.5 times the damage below 30% health.
+func last_rites(h,target,rank):
+	if target.team==h.team:
+		heal(target,100+70*rank+h.intellect)
+		fx("prize",target.pos,target.pos,TEAL,0.5)
+		return
+	var damage=75+50*rank
+	if target.hp<target.max_hp*RITES_EXECUTE:
+		damage=roundi(damage*2.5)
+		fx("ring",target.pos,Vector2(160,0),GOLD,0.4)
+	fx("beam",target.pos,target.pos,GOLD,0.35)
+	hit(h,target,damage,true)
+
+# Bell of Judgment: a bell tolls over the area. Enemies take damage and are stunned; heroes are also silenced.
+func bell(h,center,rank):
+	fx("ring",center,Vector2(BELL_RADIUS,0),GOLD,0.9)
+	fx("beam",center,center,GOLD,0.8)
+	for foe in enemy_minions(h.team)+enemy_heroes(h.team)+camps:
+		if living(foe) and foe.delay<=0 and foe.pos.distance_to(center)<=BELL_RADIUS:
+			if foe.team==2 and not foe.accessible:
+				continue
+			hit(h,foe,100*rank,true)
+			foe.stun=maxf(foe.stun,1.0+0.25*rank)
+			if foe.kind=="hero":
+				foe.silence=maxf(foe.silence,2.0+rank)
+	sounds.append("burst")
 
 func pulse(h,center,radius,damage):
 	for foe in enemy_minions(h.team)+enemy_heroes(h.team)+camps:
@@ -1598,6 +1637,8 @@ func hit(source, victim, damage, magic=false):
 	if victim.kind=="hero" and not magic and victim.evade>0 and rng.randi_range(1,1000)<=victim.evade*10:
 		fx("number",victim.pos,Vector2.ZERO,TEAL,0.55,"Miss")
 		return
+	if victim.censure>0 and source.team!=victim.team:
+		damage=roundi(damage*CENSURE_BONUS)
 	if victim.acid>0 and victim.kind!="core":
 		damage = roundi(damage*1.24)
 	if victim.kind == "core" and guarded(victim):
@@ -1789,6 +1830,8 @@ func wave_step(dt):
 		if m.delay>0:
 			m.delay-=dt
 			continue
+		if m.stun>0:
+			continue
 		m.braced=false
 		var other=1-m.team
 		var ally=aura_source(m)
@@ -1967,7 +2010,7 @@ func jungle_step(dt):
 				c.special = 2.6
 				c.attack = 0.0
 			continue
-		if c.hp >= c.max_hp:
+		if c.hp >= c.max_hp or c.stun > 0:
 			continue
 		var target = nearest(c,heroes,650.0)
 		c.engaged = target != null
@@ -2172,7 +2215,7 @@ func get_target(h):
 	return t
 
 func burst(h,target=null):
-	if not living(h) or h.burst > 0 or h.channel > 0 or not trained(h,0):
+	if not living(h) or h.burst > 0 or h.channel > 0 or h.silence > 0 or h.stun > 0 or not trained(h,0):
 		return
 	if h.bot:
 		target=get_target(h)
@@ -2197,6 +2240,8 @@ func burst(h,target=null):
 			victims.append(u)
 	if h.choice==0:
 		fx("beam",pos,pos,GOLD,0.4)
+		for u in victims:
+			u.censure=CENSURE_MARK
 	if h.choice==2 and target.team==h.team:
 		heal(target,180*h.ranks[0]+h.intellect)
 		fx("prize",target.pos,target.pos,TEAL,0.45)
@@ -2209,8 +2254,6 @@ func burst(h,target=null):
 				heal(ally,85*h.ranks[0])
 	for u in victims:
 		var damage=EDICT[h.ranks[0]-1][0] if h.choice==0 else 70*h.ranks[0]+h.power+h.intellect
-		if h.choice==0 and victims.size()==1:
-			damage = roundi(damage*1.35)
 		if h.choice==1 and u.kind!="core":
 			u.attack = maxf(1.65,u.attack)
 		if h.choice==3:
@@ -2300,8 +2343,10 @@ func hero_step(h,dt):
 		for foe in enemy_minions(h.team)+camps+enemy_heroes(h.team):
 			if living(foe) and distance(h,foe)<=260:
 				hit(h,foe,300,true)
-	var steering=is_player(h) and move_vector.length()>0
 	h.walking=false
+	if h.stun>0:
+		return
+	var steering=is_player(h) and move_vector.length()>0
 	if steering:
 		h.route=[]
 		h.wants=null
@@ -2415,7 +2460,7 @@ func step(dt):
 			visuals.remove_at(i)
 	for u in heroes + minions + camps + cores:
 		u.idle += dt
-		for key in ["attack","flash","swing","acid","corrupt"]:
+		for key in ["attack","flash","swing","acid","corrupt","stun","silence","censure"]:
 			u[key] = maxf(0,u[key]-dt)
 	ai_timer -= dt
 	if ai_timer <= 0:

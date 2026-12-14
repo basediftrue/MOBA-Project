@@ -1,6 +1,6 @@
 # Project OPA (Over Powered Arena) • Phase 4
 
-An offline, low-poly 3D MOBA for one player. You play Sky Assist for the Alliance against Chieftain and the Horde. Push with allied troops to earn levels, or leave the lane to hunt for a rare drop. Break the Horde keep before they take yours.
+An offline, low-poly 3D MOBA for one player. You play Brass Deacon, a battle priest of the Alliance church, against Chieftain and the Horde. Push with allied troops to earn levels, or leave the lane to hunt for a rare drop. Break the Horde keep before they take yours.
 
 ## Play
 
@@ -12,8 +12,8 @@ An offline, low-poly 3D MOBA for one player. You play Sky Assist for the Allianc
 
 ## First match
 
-1. You play **Sky Assist** for the Alliance. Press **T** for solo practice or leave the Horde bot enabled. Press **Enter** to spawn.
-2. Press **O**, then **X** to learn Holy Edict. You get one point to start and one per level. A skill appears on the bottom row once learned. A dim icon with a blue underline means you need more mana.
+1. You play **Brass Deacon** for the Alliance. Press **T** for solo practice or leave the Horde bot enabled. Press **Enter** to spawn.
+2. Press **O**, then **X** to learn Censure. You get one point to start and one per level. A skill appears on the bottom row once learned. A dim icon with a blue underline means you need more mana.
 3. Every hero starts with a **Medallion of Courage** (+12 to all attributes) and a **Staff of Teleportation**, like the original map. More staffs are sold at the striped **Market** stall for **150 gold**. The first purchase or movement order starts the clock.
 4. Left-click the staff in your inventory. Pan with the screen edges, arrow keys or minimap. Left-click a blue Footman, tower or keep in the main view. The staff channels for **four seconds** and lands beside the target at its current location. The staff recharges in 15 seconds, as in the original map. A new movement order, a stop command, losing the staff or losing the target interrupts the channel.
 5. Follow the Footmen. To inspect a visible enemy, left-click it. To cast, press **X** and then left-click an enemy. Your hero moves into range if necessary. Right-click or press **Esc** to cancel the targeting cursor. Your auto-attack order stays independent of inspection.
@@ -47,14 +47,14 @@ An offline, low-poly 3D MOBA for one player. You play Sky Assist for the Allianc
 
 | Hero | Z | X | C | V |
 | --- | --- | --- | --- | --- |
-| Sky Assist | Endurance Aura | Holy Edict | Blink | Generate |
+| Brass Deacon | Litany of Haste | Censure | Last Rites | Bell of Judgment |
 | Frost Mage | Frost Nova | Breath of Frost | Brilliance Aura | Frost Wave |
 | Paladin | Holy Light | Crusader Strike | Steadfast Presence | Call to Arms |
 | Dreadlord | Carrion Swarm | Sleep | Vampiric Aura | Inferno |
 | Alchemist | Healing Spray | Chemical Rage | Acid Bomb | Transmute |
 | Chieftain | Shockwave | War Stomp | Endurance Aura | Reincarnation |
 
-B trains attributes only in the learning panel. There is no free recall. Passives activate on learning. In this prototype Chemical Rage and Steadfast Presence are passive. Holy Light can heal another allied unit. Blink, Healing Spray and summons take a destination. War Stomp and Generate activate immediately. Reincarnation triggers on lethal damage.
+B trains attributes only in the learning panel. There is no free recall. Passives activate on learning. In this prototype Chemical Rage and Steadfast Presence are passive. Holy Light and Last Rites can heal another allied unit; Last Rites also strikes an enemy for 2.5 times the damage below 30% health. Censure marks enemies so your side deals 20% more to them for 4 seconds. Bell of Judgment damages, stuns and silences enemies in a wide area. Healing Spray and summons take a destination. War Stomp activates immediately. Reincarnation triggers on lethal damage.
 
 ## Vision
 
@@ -64,7 +64,7 @@ Your hero, allied waves and friendly structures reveal the terrain. Unvisited gr
 
 Income is 35 gold per second after play starts. Each side sends seven melee troops down each of its two routes in the first wave. A new wave leaves every 45 seconds. A level-three opening troop pays 50 gold on a hero last hit. A living allied hero within 1,400 units gets 396 XP even if another ally lands the final blow. Ordinary jungle kills give no XP in this build. Their value comes from gold and loot. Level two takes 200 XP, then the next levels take 300, 400 and so on.
 
-The five learning choices are four hero skills and primary attribute training. Regular ranks require two more hero levels each. Ultimate ranks unlock every ten levels. Sky Assist starts with 18 Strength, 27 Agility, 30 Intelligence, 550 HP and 451 mana. Generate costs 1,000, 1,500 and 2,500 mana across its three ranks. Build Intelligence or buy mana gear before casting it.
+The five learning choices are four hero skills and primary attribute training. Regular ranks require two more hero levels each. Ultimate ranks unlock every ten levels. Brass Deacon starts with 18 Strength, 27 Agility, 30 Intelligence, 550 HP and 451 mana. Bell of Judgment costs 150, 200 and 250 mana with a 100, 85 and 70 second cooldown. The Brass Deacon numbers are first guesses to tune in play.
 
 Click a visible merchant to inspect stock. Purchases and sales require a friendly counter within 1,200 units. Home is in range of the six merchants. Each scroll combines automatically on acquiring the last ingredient. A failed purchase leaves your gold untouched. A full inventory can still accept the finishing ingredient.
 
