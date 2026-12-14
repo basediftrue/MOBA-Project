@@ -1,0 +1,10 @@
+.godot/
+*.exe
+*.pck
+tools/web/painter.js
+tools/web/rules.js
+node_modules/
+*.tmp
+.DS_Store
+Thumbs.db
+/android/

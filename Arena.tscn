@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://bjfu2bx4ahn0q"]
+
+[ext_resource type="Script" uid="uid://cls3o44ka0d37" path="res://scripts/arena.gd" id="1"]
+[ext_resource type="Script" uid="uid://bmv3km24xbi4q" path="res://scripts/painter.gd" id="2"]
+[ext_resource type="Texture2D" uid="uid://cwn2hd07we1vq" path="res://art/glade.png" id="3"]
+
+[node name="Arena" type="Node2D" unique_id=702719576]
+script = ExtResource("1")
+
+[node name="MapPreview" type="Sprite2D" parent="." unique_id=863314059]
+scale = Vector2(0.81173, 0.81173)
+texture = ExtResource("3")
+centered = false
+
+[node name="Battlefield" type="Node2D" parent="." unique_id=1505710307]
+script = ExtResource("2")
