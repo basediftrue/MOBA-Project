@@ -200,41 +200,178 @@ def star(x,y,z,r,c,facing=1):
  for k in range(10):
   a,b=pts[k],pts[(k+1)%10]
   tri((x,y,z),a,b,c,False) if facing>0 else tri((x,y,z),b,a,c,False)
-def sky_assist_finery():
- """Painted-on detail for Sky Assist (hero 0). Uses its own random stream so the rest of the bake is unchanged."""
- global U
- saved=U;U=random.Random(2024).uniform
- section(0)
- # Gold stars and a blue hem across the white cloak.
- for x,y,z,r in [(0,31,-19.6,5.5),(-10,17,-21.6,3.6),(10,42,-18.4,3.2),(7,13,-21.8,2.6)]:star(x,y,z,r,glint,-1)
- cylinder(0,6,-8,23.1,22.2,5,'3875dc',8,.556)
- # Rune stripes and a diamond on the white front panel.
- for y in [10,16,27]:quad((-4.6,y,15.6),(4.6,y,15.6),(4.6,y+1.5,15.6),(-4.6,y+1.5,15.6),gold,False)
- quad((0,19,15.7),(3,22,15.7),(0,25,15.7),(-3,22,15.7),'65deff',False)
- # Silver clasp chain across the chest.
- tube((-12,45,9),(12,45,9),1.2,1.2,silver,5)
- section(0,"arm",-1)
- # Staff bindings: leather grip, gold rings and a blue ribbon under the head.
- cylinder(-24,33,19,3.3,3.3,10,leather,6)
- for y in [24,48,60]:cylinder(-24,y,19,3.6,3.6,2,gold,6)
- tube((-24,64,19),(-29,52,23),1.2,.6,'3875dc',4)
- tube((-24,64,19),(-19,50,22),1.2,.6,'3875dc',4)
- section(0,"arm",1)
- # Tome: gold covers with a blue spine and a page edge.
- box(26,53,13,12.5,12.5,1.6,'3159a5')
- box(26,53,19,13.4,10.5,10,white)
- U=saved
-# Sky Assist is rebuilt with rounder, finer shapes. The first build above keeps the shared random stream unchanged.
-for name in ['hero0','arm0-1','arm01','leg0-1','leg01']:meshes[name]=[]
+# Joint pivots of Sky Assist's skeleton, in model units. scripts/painter.gd uses the same numbers.
+SKY_PIVOTS={'sky_hips':(0,46,0),'sky_chest':(0,50,0),'sky_head':(0,72,0),'sky_cloak':(0,70,-8),
+ 'sky_upper-1':(-15,68,0),'sky_upper1':(15,68,0),'sky_fore-1':(-17.5,52,0),'sky_fore1':(17.5,52,0),
+ 'sky_thigh-1':(-6,46,0),'sky_thigh1':(6,46,0),'sky_shin-1':(-7,26,1),'sky_shin1':(7,26,1),'sky_staff':(0,0,0)}
+def sky_assist():
+ """Sky Assist (hero 0): a tall elven battle-mage in blue pauldrons, a high white collar, gold plate and a long cloak.
+ Each bone is its own mesh, built in place and then moved to its pivot. pose0 is the whole figure at rest for the portrait."""
+ global SMOOTH,triangles
+ blue='2350b8';navy='183a88';snow='e9ecef';slate='3d4452';coal='2c313c';gold='d49a2e';shine='f0c75a';bronze='9c6b1c'
+ hide='6b3f22';skin='f0cfb0';hair='efd27a';ash='c9a54e';steel='5b6066';pale='aeb4ba';wrap='c9d2da';sea='3a5a8a';timber='5e3a20'
+ for name in list(SKY_PIVOTS)+['pose0']:meshes[name]=[]
+ def part(name):
+  global triangles
+  triangles=meshes[name]
+ def turned(start,pivot,axis,angle):
+  c,s=cos(angle),sin(angle)
+  def r(p):
+   x,y,z=p[0]-pivot[0],p[1]-pivot[1],p[2]-pivot[2]
+   if axis=='z':x,y=x*c-y*s,x*s+y*c
+   elif axis=='x':y,z=y*c-z*s,y*s+z*c
+   else:x,z=x*c+z*s,-x*s+z*c
+   return (x+pivot[0],y+pivot[1],z+pivot[2])
+  triangles[start:]=[(r(a),r(b),r(c_),col) for a,b,c_,col in triangles[start:]]
+ def cog(x,y,z,r,col,hub='2c313c',facing=1):
+  # Flat brass gear facing +z (or -z): eight square teeth and a dark hub.
+  pts=[]
+  for k in range(32):
+   a=k*2*pi/32;rad=r if (k//2)%2==0 else r*.76
+   pts.append((x+rad*sin(a),y+rad*cos(a),z))
+  for i in range(32):
+   if facing>0:tri((x,y,z),pts[i-1],pts[i],col,False)
+   else:tri((x,y,z),pts[i],pts[i-1],col,False)
+  hole=[(x+r*.3*sin(k*pi/4),y+r*.3*cos(k*pi/4),z+.15*facing) for k in range(8)]
+  for i in range(8):tri((x,y,z+.15*facing),hole[i-1] if facing>0 else hole[i],hole[i] if facing>0 else hole[i-1],hub,False)
+ SMOOTH=2
+ # Hips: trousers, belt with a gold buckle plate, the front tabard and a book satchel on the back hip.
+ part('sky_hips')
+ cylinder(0,39,0,9.8,10.2,11,slate,8,.72)
+ cylinder(0,46.4,0,11,11,3.6,bronze,10,.76)
+ cylinder(0,49.6,0,11.1,11.1,.8,shine,10,.76)
+ box(0,48.2,8.7,8.4,6.4,1.6,gold);cog(0,48.2,9.6,3.4,shine);gem(0,48.2,10.2,1.2,'65deff')
+ def flap(grow,z,col,top=43.5,tip=10):
+  a,b=5.2+grow,6.6+grow
+  quad((-a,top,9.4+z),(a,top,9.4+z),(b,tip+6-grow,11.8+z),(-b,tip+6-grow,11.8+z),col)
+  tri((-b,tip+6-grow,11.8+z),(b,tip+6-grow,11.8+z),(0,tip-grow*1.4,12.4+z),col)
+ flap(.9,0,gold);flap(0,.3,snow);flap(-1.9,.6,blue)
+ quad((0,40,13.4),(2.2,33,13.9),(0,26,14.3),(-2.2,33,13.9),snow)
+ quad((0,37,13.6),(1.1,33,13.95),(0,29,14.2),(-1.1,33,13.95),gold)
+ box(-10.5,41,-6,4.6,10,8,hide);box(-12.9,42,-6,.8,2.2,2.6,shine)
+ tube((-10.8,47,-2),(-10.8,46.5,-9),.8,.8,hide,4)
+ # Chest: slate tunic, white lapels in a V with gold piping, a tall flared white collar and a leather strap.
+ part('sky_chest')
+ cylinder(0,50,0,10.2,13.6,16,slate,10,.7)
+ cylinder(0,66,0,13.6,8.5,5,slate,10,.72)
+ for s in [-1,1]:
+  quad((s*10.5,69,5.5),(s*3.4,69,8.8),(0,55,10.3),(s*8.6,58,8.6),snow)
+  tube((s*3.4,69,8.9),(0,55,10.5),.75,.75,gold,5)
+  tube((s*10.5,69,5.6),(s*8.6,58,8.7),.75,.75,gold,5)
+ cylinder(0,67.5,-1.2,8.2,11.5,9,snow,10,.86)
+ cylinder(0,76.3,-1.2,11.6,11.6,.9,gold,10,.86)
+ cylinder(0,67.5,-1.2,8.4,8.4,.9,gold,10,.86)
+ tube((10.5,69,6),(-9,48,9.4),1.4,1.4,hide,5)
+ box(1.2,59,9.6,3,3,1.2,shine)
+ # Head: strong jaw, fair skin, glowing eyes, swept-back blond hair with a long tail, and tall elven ears.
+ part('sky_head')
+ cylinder(0,69,0,3.9,3.6,9,skin,6)
+ face(0,82,1.6,7.8,skin,hair,'a8fff4',False)
+ ball(0,77.6,3.6,5.4,3.6,4.6,skin)
+ for s in [-1,1]:
+  tube((s*7,83.4,0),(s*16.5,97,-5.5),2.7,.2,skin,5)
+  tube((s*7.2,83.2,.6),(s*14.5,93.5,-4),1.1,.1,'e0a88a',4)
+  tube((s*2,90.5,6.5),(s*8,86.5,2),2.3,1.2,hair,5)
+  tube((s*7.6,85,1),(s*8.2,77,-3),2,1,ash,5)
+ ball(0,86.6,-1.8,8.9,6.8,9.6,hair)
+ tube((0,87,-7.5),(0,77,-11.5),4.2,3.6,hair);tube((0,77,-11.5),(0,61,-12.8),3.6,1.4,hair)
+ cylinder(0,74,-11.6,3.9,3.9,1.8,gold,6)
+ # Cloak: white field, blue border, gold edge, navy lining, and a blue emblem of our own (a winged sky star).
+ part('sky_cloak')
+ def drape(u,v,inset=0):
+  half=13.5+11*v*v**.15
+  return (u*half,70-66*v,-8-11*v-3*(1-u*u)*(.4+.6*v)+inset)
+ cols,rows=10,12
+ for r in range(rows):
+  for c in range(cols):
+   u0,u1=-1+2*c/cols,-1+2*(c+1)/cols;v0,v1=r/rows,(r+1)/rows
+   edge=c in (0,cols-1) or r==rows-1
+   quad(drape(u0,v0),drape(u1,v0),drape(u1,v1),drape(u0,v1),blue if edge else snow)
+   quad(drape(u0,v0,.7),drape(u0,v1,.7),drape(u1,v1,.7),drape(u1,v0,.7),navy)
+ for k in range(cols):
+  for v in [1.0]:tube(drape(-1+2*k/cols,v,-.3),drape(-1+2*(k+1)/cols,v,-.3),.9,.9,gold,4)
+ for k in range(rows):
+  for u in [-1,1]:tube(drape(u,k/rows,-.3),drape(u,(k+1)/rows,-.3),.9,.9,gold,4)
+ def mark(points,col,depth=.8):
+  pts=[drape(u,v,-depth) for u,v in points]
+  cx=sum(p[0] for p in pts)/len(pts);cy=sum(p[1] for p in pts)/len(pts);cz=sum(p[2] for p in pts)/len(pts)
+  for i in range(len(pts)):tri((cx,cy,cz),pts[i],pts[i-1],col,False)
+ star_pts=[]
+ for k in range(16):
+  a=k*pi/8;rad=(.46 if k%4==0 else .3 if k%2==0 else .12)
+  star_pts.append((rad*sin(a),.3-rad*cos(a)*.42))
+ mark(star_pts,blue)
+ mark([(0,.25),(.1,.3),(0,.35),(-.1,.3)],gold,1.1)
+ for s in [-1,1]:
+  mark([(s*.2,.42),(s*.78,.5),(s*.72,.6),(s*.18,.5)],blue)
+  mark([(s*.16,.6),(s*.66,.7),(s*.6,.78),(s*.14,.68)],blue)
+ mark([(-.42,.92),(0,.7),(.42,.92),(.3,.92),(0,.8),(-.3,.92)],blue)
+ # Arms: broad swept pauldrons (blue shell, white rim, gold edge) over slate sleeves, gold bracers and gloves.
+ for s in [-1,1]:
+  part('sky_upper'+str(s))
+  start=len(triangles)
+  ball(s*18.5,70,0,12.5,5.6,12,blue)
+  ball(s*18.5,72.4,0,8,3.2,9,blue)
+  ball(s*19,67.2,0,13.2,2.7,12.6,snow)
+  ball(s*19.2,66,0,13.6,1.3,13,gold)
+  tube((s*12,75,0),(s*27,69.5,0),1,1,gold,5)
+  cog(s*19,70,12.3,2.6,shine)
+  turned(start,(s*15,68,0),'z',s*-.32)
+  tube((s*16,66,0),(s*17.5,52,0),4.7,4.1,slate)
+  part('sky_fore'+str(s))
+  ball(s*17.5,52,-.6,4.5,4.5,4.5,gold)
+  cylinder(s*17.5,52.5,-4.6,1.5,0,3.5,shine,5)
+  tube((s*17.5,51,.4),(s*17.5,40.5,3),4.4,5.5,gold)
+  cylinder(s*17.5,41,2.9,5.6,5.6,1.2,shine,8)
+  ball(s*17.5,37.6,3.8,3.6,4.3,3.5,bronze)
+  ball(s*(17.5-3.2),39,6,1.5,2.4,1.5,bronze,5,3)
+ # Legs: slate trousers with gold thigh plates, round knee guards, broad greaves and curled boots.
+ for s in [-1,1]:
+  part('sky_thigh'+str(s))
+  tube((s*6,46,0),(s*7,26,1),5.8,4.7,slate)
+  ball(s*6.8,35,3.6,4.6,8.4,2.8,gold)
+  part('sky_shin'+str(s))
+  ball(s*7,25.6,3.4,5.2,5.2,4.8,gold)
+  ball(s*7,25.6,6.8,2.6,3,2,shine)
+  tube((s*7,24,1.4),(s*7.4,8,1.2),5.4,4.6,gold)
+  cylinder(s*7.4,7,1.2,5.3,5.6,2.4,shine,8)
+  ball(s*7.4,4,4.6,5.4,4.2,9.8,gold)
+  tube((s*7.4,3.4,12.5),(s*7.4,6.2,17.5),2.8,.4,gold,5)
+  disc(s*7.4,.3,4.6,5.2,9.6,coal)
+ # Staff, built around the grip: tall wooden shaft, a spiral of silver and blue cord, a bronze collar and a steel orb.
+ part('sky_staff')
+ cylinder(0,-38,0,1.8,1.6,110,timber,6)
+ for k in range(14):
+  a=k*1.6;y=-35+k*2.2
+  tube((2*cos(a),y,2*sin(a)),(2*cos(a+1.6),y+2.2,2*sin(a+1.6)),.75,.75,wrap if k%2 else sea,4)
+ cylinder(0,-5,0,2.1,2.1,9,hide,6)
+ cylinder(0,68,0,2,3.4,3.5,bronze,6)
+ cylinder(0,71.4,0,3.4,2.4,1.5,shine,6)
+ ball(0,77,0,6.2,6.2,6.2,steel,9,6)
+ ball(1.8,79.2,2.4,2.4,2.2,2.2,pale,6,3)
+ for k in range(4):
+  a=k*pi/2
+  tube((3.1*cos(a),71.5,3.1*sin(a)),(6.9*cos(a),77,6.9*sin(a)),.7,.7,bronze,4)
+  tube((6.9*cos(a),77,6.9*sin(a)),(2*cos(a),83.6,2*sin(a)),.7,.5,bronze,4)
+ cylinder(0,76.4,0,6.6,6.6,1.2,bronze,10)
+ cylinder(0,83.4,0,1.4,.6,2.4,shine,6)
+ SMOOTH=1
+ # Baked light: a soft top-to-bottom gradient, like a hand-painted texture.
+ for name in SKY_PIVOTS:
+  if name=='sky_staff':continue
+  meshes[name][:]=[(a,b,c,tint(col,.8+.26*min(1,max(0,(a[1]+b[1]+c[1])/280)))) for a,b,c,col in meshes[name]]
+ hand=(-17.5,37.6,3.8)
+ moved=lambda p:(p[0]+hand[0],p[1]+hand[1],p[2]+hand[2])
+ for name in SKY_PIVOTS:
+  if name!='sky_staff':meshes['pose0']+=meshes[name]
+ meshes['pose0']+=[(moved(a),moved(b),moved(c),col) for a,b,c,col in meshes['sky_staff']]
+ for name,(px,py,pz) in SKY_PIVOTS.items():
+  local=lambda p:(p[0]-px,p[1]-py,p[2]-pz)
+  meshes[name][:]=[(local(a),local(b),local(c),col) for a,b,c,col in meshes[name]]
+# Sky Assist gets its own skeleton from its own random stream, so every other mesh bakes exactly as before.
 saved_U,U=U,random.Random(2025).uniform
-SMOOTH=2
-hero(0)
-sky_assist_finery()
-SMOOTH=1
+sky_assist()
 U=saved_U
-# Baked light: a soft top-to-bottom gradient, like a hand-painted texture.
-for name in ['hero0','arm0-1','arm01','leg0-1','leg01']:
- meshes[name][:]=[(a,b,c,tint(col,.8+.26*min(1,max(0,(a[1]+b[1]+c[1])/240)))) for a,b,c,col in meshes[name]]
 for name,parts in meshes.items():
  if name.startswith(('leg','arm')):
   pivot=23 if name.startswith('leg') else 46

@@ -1,4 +1,7 @@
-const atan2=Math.atan2;
+const atan2=Math.atan2,EYE=[1,0,0,0,1,0,0,0,1];
+// Rotation matrix, row by row, for yaw about Y, then pitch about X, then roll about Z (as in Godot).
+function euler3(y,p,r){const cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
+ return [cy*cr+sy*sp*sr,-cy*sr+sy*sp*cr,sy*cp,cp*sr,cp*cr,-sp,-sy*cr+cy*sp*sr,sy*sr+cy*sp*cr,cy*cp]}
 function stage3D(bytes){
  const source = new DataView(bytes.buffer), solids={}, terrain=[];
  let offset=4;
@@ -21,11 +24,11 @@ function stage3D(bytes){
    const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);
    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(prog,sh)
   }
-  compile(gl.VERTEX_SHADER,`attribute vec3 xyz;attribute vec3 rgb;uniform vec4 cam;uniform vec4 obj;uniform vec4 rot;varying vec3 shade;
+  compile(gl.VERTEX_SHADER,`attribute vec3 xyz;attribute vec3 rgb;uniform vec4 cam;uniform vec4 obj;uniform mat3 rot;varying vec3 shade;
   void main(){
-   vec3 p=vec3(xyz.x,rot.z*xyz.y-rot.w*xyz.z,rot.w*xyz.y+rot.z*xyz.z)*obj.w;
-   float x=rot.x*p.x+rot.y*p.z+obj.x-cam.x;
-   float z=-rot.y*p.x+rot.x*p.z+obj.z-cam.y;
+   vec3 p=rot*xyz*obj.w;
+   float x=p.x+obj.x-cam.x;
+   float z=p.z+obj.z-cam.y;
    float y=p.y+obj.y;
    gl_Position=vec4(x*cam.z/720.,(90.0+(.6*y-.8*z)*cam.z)/405.,-(.8*y+.6*z)/4000.,1.);
    shade=rgb*cam.w;
@@ -50,9 +53,10 @@ function stage3D(bytes){
    mesh.buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW)
   }
   clear=()=>gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  draw=(mesh,x,z,angle,size,lift,flash,pitch=0)=>{
+  draw=(mesh,x,z,m,size,lift,flash)=>{
+   gl.uniformMatrix3fv(rot,false,[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]]);
    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);gl.vertexAttribPointer(position,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(color,3,gl.FLOAT,false,24,12);
-   gl.uniform4f(cam,center.x,center.y,zoom,flash?1.45:1);gl.uniform4f(obj,x,lift,z,size);gl.uniform4f(rot,cos(angle),sin(angle),cos(pitch),sin(pitch));
+   gl.uniform4f(cam,center.x,center.y,zoom,flash?1.45:1);gl.uniform4f(obj,x,lift,z,size);
    gl.drawArrays(gl.TRIANGLES,0,mesh.count*3)
   };
   finish=()=>ctx.drawImage(layer,0,0)
@@ -61,13 +65,13 @@ function stage3D(bytes){
   const img=ctx.createImageData(1440,810),pixels=new Uint32Array(img.data.buffer),depth=new Float32Array(1440*810);
   const px=new Float64Array(3),py=new Float64Array(3),pz=new Float64Array(3);
   clear=()=>{pixels.fill(0xff443221);depth.fill(-9999)};
-  draw=(mesh,x,z,angle,size,lift,flash,pitch=0)=>{
-   const cp=cos(pitch),sp=sin(pitch),cs=cos(angle)*size,sn=sin(angle)*size,dx=x-center.x,dz=z-center.y;
+  draw=(mesh,x,z,m,size,lift,flash)=>{
+   const dx=x-center.x,dz=z-center.y;
    let end=mesh.offset+40*mesh.count;
    for(let off=mesh.offset;off<end;off+=40){
     for(let i=0;i<3;i++){
-     let o=off+i*12,xx=source.getFloat32(o,true),oy=source.getFloat32(o+4,true),oz=source.getFloat32(o+8,true),yy=(cp*oy-sp*oz)*size+lift,zz=sp*oy+cp*oz,rz=-sn*xx+cs*zz+dz;
-     px[i]=720+zoom*(cs*xx+sn*zz+dx);py[i]=315+zoom*(.8*rz-.6*yy);pz[i]=.8*yy+.6*rz
+     let o=off+i*12,ox=source.getFloat32(o,true),oy=source.getFloat32(o+4,true),oz=source.getFloat32(o+8,true),yy=(m[3]*ox+m[4]*oy+m[5]*oz)*size+lift,rz=(m[6]*ox+m[7]*oy+m[8]*oz)*size+dz;
+     px[i]=720+zoom*((m[0]*ox+m[1]*oy+m[2]*oz)*size+dx);py[i]=315+zoom*(.8*rz-.6*yy);pz[i]=.8*yy+.6*rz
     }
     let x0=max(0,Math.ceil(min(px[0],px[1],px[2]))), x1=min(1439,floori(max(px[0],px[1],px[2])));
     if(x0>x1)continue;
@@ -124,6 +128,7 @@ function stage3D(bytes){
     }
    }
   }
+  if(name.startsWith('hero')&&solids['pose'+name.slice(-1)]){render('pose'+name.slice(-1),0);pc.putImageData(buf,0,0);return pc.canvas}
   render(name,0);
   if(name.startsWith('hero')){render('arm'+name.slice(-1)+'-1',46);render('arm'+name.slice(-1)+'1',46)}
   pc.putImageData(buf,0,0);
@@ -131,8 +136,9 @@ function stage3D(bytes){
  }
  return {
   portrait,
-  begin_frame(c,s){center=c;zoom=s;if(a.drafting)return;clear();for(let mesh of terrain)if(abs(mesh.x-c.x)<720/s+785&&abs(mesh.z-c.y)<640/s+910)draw(mesh,0,0,0,1,0,false)},
-  place(name,p,angle,size,lift,flash,pitch=0){if(!a.drafting)draw(solids[name],p.x,p.y,angle,size,lift+1.7,flash,pitch)},
+  begin_frame(c,s){center=c;zoom=s;if(a.drafting)return;clear();for(let mesh of terrain)if(abs(mesh.x-c.x)<720/s+785&&abs(mesh.z-c.y)<640/s+910)draw(mesh,0,0,EYE,1,0,false)},
+  place(name,p,angle,size,lift,flash,pitch=0,roll=0){if(!a.drafting)draw(solids[name],p.x,p.y,euler3(angle,pitch,roll),size,lift+1.7,flash)},
+  place_basis(name,p,m,size,lift,flash){if(!a.drafting)draw(solids[name],p.x,p.y,m,size,lift+1.7,flash)},
   finish_frame(){if(!a.drafting)finish()}
  }
 }

@@ -28,9 +28,7 @@ var me
 var t
 var hover
 var cursor
-# UI-only memory: when each hero's latest auto attack started, by unit id.
-var struck={}
-# UI-only memory: how far each hero has blended into its walk (0 to 1) and when it was last drawn.
+# UI-only memory by unit id: walk blend, last drawn time, hit count, latest attack and spell start, cast timer.
 var stride={}
 
 func _ready():
@@ -161,87 +159,168 @@ func bump(k,a,b):
 	var f=sin(PI*(k-a)/(b-a))
 	return f*f
 
-# Sky Assist: the staff is in the left arm (side -1), the golden tome in the right.
-# Idle: breathing, a slow look around and a staff flourish every seven seconds.
-# Attack: flick the staff head at the target with a flash from the gem, then recoil.
-# Cast: float up, lift the tome overhead, then bring the staff down in a burst of sparks.
+# Sky Assist rig. A pose lists, by index:
+# 0 turn, 1 lean, 2 lift, 3 chest twist, 4 head yaw, 5 head pitch,
+# 6-9 staff arm (right, side -1): shoulder yaw, pitch, roll, elbow; 10-13 free arm (left): the same,
+# 14 both hands on the staff, 15 stance, 16 knee bend, 17 staff pitch, 18 staff roll.
+# Negative pitch raises a limb forward, negative elbow bends the forearm up, roll lifts an arm sideways.
+const SKY_REST=[0.0,0.0,0.0, 0.0,0.0,0.05, 0.15,-0.25,-0.15,-0.95, 0.0,0.05,0.12,-0.25, 0.0,0.04,0.05, 0.02,0.0]
+const SKY_WINDUP=[0.45,-0.04,0.0, 0.3,0.25,0.0, 0.35,-0.75,0.0,-1.3, -0.9,-1.55,0.0,-1.05, 1.0,0.1,0.18, 0.0,0.0]
+const SKY_STRIKE=[-0.3,0.16,-5.0, -0.3,-0.15,0.12, 0.4,-1.15,0.0,-0.45, -0.2,-1.0,0.0,-0.25, 1.0,0.13,0.32, 0.0,0.0]
+const SKY_FOLLOW=[-0.38,0.1,-3.0, -0.32,-0.2,0.1, 0.3,-0.8,0.0,-0.6, 0.1,-0.6,0.0,-0.5, 1.0,0.11,0.24, 0.0,0.0]
+const SKY_SWEEP=[0.15,0.02,0.0, 0.18,0.1,0.05, 0.15,-0.3,-0.15,-0.9, -1.0,-1.25,0.0,-1.25, 0.0,0.06,0.1, 0.02,0.0]
+const SKY_RAISE=[0.0,-0.08,6.0, 0.0,0.0,-0.3, 0.15,-0.45,-0.15,-0.95, -0.15,-2.9,0.3,-0.15, 0.0,0.06,0.0, -0.05,0.0]
+const SKY_THRUST=[-0.16,0.13,-2.0, -0.2,-0.1,0.05, 0.15,-0.3,-0.15,-0.9, 0.15,-1.55,0.1,-0.05, 0.0,0.1,0.25, 0.05,0.0]
+const SKY_SCRATCH=[-0.12,-0.02,0.0, -0.1,-0.25,0.2, 0.15,-0.25,-0.15,-0.95, -0.55,-2.55,0.15,-1.75, 0.0,0.03,0.05, 0.02,0.0]
+const SKY_TAP=[0.05,0.0,1.5, 0.0,0.0,0.12, 0.15,-0.5,-0.15,-1.15, 0.0,0.05,0.12,-0.25, 0.0,0.04,0.1, -0.08,0.0]
+
+func blend_pose(start,goal,w):
+	var out=[]
+	for i in 19:
+		out.append(start[i]+(goal[i]-start[i])*w)
+	return out
+
+# Smoothly play keyed poses: keys is a list of [time, pose] in order, k the 0..1 progress.
+func keyed_pose(keys,k):
+	if k<=keys[0][0]:
+		return keys[0][1]
+	for i in keys.size()-1:
+		var a=keys[i]
+		var b=keys[i+1]
+		if k<=b[0]:
+			var f=(k-a[0])/(b[0]-a[0])
+			return blend_pose(a[1],b[1],f*f*(3-2*f))
+	return keys[keys.size()-1][1]
+
+# 3 x 3 rotations stored row by row, built in the same yaw, pitch, roll order as stage.place().
+func euler(yaw,pitch,roll):
+	var cy=cos(yaw)
+	var sy=sin(yaw)
+	var cp=cos(pitch)
+	var sp=sin(pitch)
+	var cr=cos(roll)
+	var sr=sin(roll)
+	return [cy*cr+sy*sp*sr, -cy*sr+sy*sp*cr, sy*cp,
+		cp*sr, cp*cr, -sp,
+		-sy*cr+cy*sp*sr, sy*sr+cy*sp*cr, cy*cp]
+
+func turn_by(m,n):
+	var out=[]
+	for r in 3:
+		for c in 3:
+			out.append(m[r*3]*n[c]+m[r*3+1]*n[3+c]+m[r*3+2]*n[6+c])
+	return out
+
+func turn_point(m,v):
+	return [m[0]*v[0]+m[1]*v[1]+m[2]*v[2], m[3]*v[0]+m[4]*v[1]+m[5]*v[2], m[6]*v[0]+m[7]*v[1]+m[8]*v[2]]
+
+# A bone: its rotation and the model-space position of its pivot, both from its parent.
+func bone(parent,offset,yaw,pitch,roll):
+	var shift=turn_point(parent[0],offset)
+	return [turn_by(parent[0],euler(yaw,pitch,roll)),[parent[1][0]+shift[0],parent[1][1]+shift[1],parent[1][2]+shift[2]]]
+
+func draw_bone(stage,key,b,body,top,size,flash):
+	stage.place_basis(key,body+Vector2(b[1][0],b[1][2])*size,b[0],size,top+b[1][1]*size,flash)
+
+# Sky Assist: breathing idle with a staff tap or a scratch of the head now and then, an eased walk,
+# a two-handed diagonal staff swing for attacks and a sweep, raise and push of the free hand for spells.
 func pose_sky_assist(stage,h,yaw):
 	var flash=h.flash>0
 	var clock=t+h.id*1.7
-	# Ease in and out of the walk over about a fifth of a second instead of snapping.
-	var blend=stride.get(h.id,[0.0,t])
-	var dt=clampf(t-blend[1],0,0.1)
-	var w=clampf(blend[0]+(dt if h.walking else -dt)*5,0,1)
-	stride[h.id]=[w,t]
+	var size=2.18
+	# Memory: walk blend, last drawn time, hit count, latest attack and spell start, cast timer.
+	var memory=stride.get(h.id,[0.0,t,h.hits,-9.0,-9.0,0.0])
+	var dt=clampf(t-memory[1],0,0.1)
+	var w=clampf(memory[0]+(dt if h.walking else -dt)*5,0,1)
+	var shot=t if h.hits!=memory[2] else memory[3]
+	var spell=t if h.cast_time>memory[5] else memory[4]
+	stride[h.id]=[w,t,h.hits,shot,spell,h.cast_time]
 	w=w*w*(3-2*w)
-	var phase=t*8.5
-	var walk=sin(phase)*w
-	var lean=0.07*w
-	var turn=yaw+0.05*walk
-	var lift=(3+3*sin(clock*2.2))*(1-w)+w*(1+4*(1-cos(2*phase))/2)
-	var staff=walk*0.24
-	var tome=-walk*0.22
-	var spark=0.0
-	var gem=0.0
-	if w<1 and h.cast_time<=0:
-		var calm=1-w
-		var cycle=fmod(clock,7.0)/7.0
-		var flourish=bump(cycle,0.58,0.86)*calm
-		turn+=0.2*sin(clock*0.55)*calm
-		staff+=(0.06*sin(clock*2.2))*calm-0.75*flourish
-		tome+=(-0.05*sin(clock*2.2+0.8))*calm+0.25*flourish
-		lean+=-0.04*flourish
-		gem=0.45*flourish
-	# The attack plays over half a second from the shot, longer than the rules' swing timer.
-	var mark=struck.get(h.id,null)
-	if mark==null or mark[0]!=h.hits:
-		mark=[h.hits,t if mark!=null else -9.0]
-		struck[h.id]=mark
-	var since=t-mark[1]
-	if since>=0 and since<0.5 and h.cast_time<=0:
-		var k=since/0.5
-		var strike=bump(k,0,0.5)
-		var recoil=bump(k,0.3,1.0)
-		staff=1.1*strike-0.45*recoil
-		tome=0.35*strike
-		lean=0.13*strike-0.05*recoil
-		turn+=0.2*strike-0.08*recoil
-		gem=maxf(strike,0.4*recoil)
-	var chant=0.0
-	if h.cast_time>0:
-		var k=clampf(1-h.cast_time/0.56,0,1)
-		var rise=bump(k,0,0.8)
-		var slam=bump(k,0.55,1.0)
-		chant=bump(k,0,1.0)
-		lift+=24*rise
-		staff=-1.25*rise+0.7*slam
-		tome=-1.9*rise
-		lean=-0.1*rise+0.16*slam
-		gem=maxf(rise,slam)
-		spark=chant
-	var ahead=Vector2(sin(turn),cos(turn))
-	var p=h.pos+ahead*12*lean/0.13
-	var body=p+Vector2(0,360)
-	var top=lift+480
-	stage.place("hero0",body,turn,2.18,top,flash,lean)
-	# Shoulders follow the lean of the torso.
-	var shoulder=body+ahead*sin(lean)*46*2.18
+	var phase=t*10
+	var step=sin(phase)*w
+	var calm=1-w
+	var breath=sin(clock*2.2)
+	var pose=SKY_REST.duplicate()
+	pose[0]=0.2*sin(clock*0.55)*calm+0.05*step
+	pose[1]=0.09*w
+	pose[2]=(2+1.5*breath)*calm+w*2.5*(1+cos(2*phase))
+	pose[4]=0.25*sin(clock*0.37)*calm
+	pose[7]+=0.03*breath*calm-0.12*step
+	pose[11]+=0.03*breath*calm+0.35*step
+	pose[13]-=0.2*w*maxf(0,step)
+	pose[17]+=0.05*step
+	# Idle variety: every nine seconds, alternate a staff tap and a scratch of the head.
+	var cycle=fmod(clock,18.0)
+	var fidget=bump(fmod(cycle,9.0)/9.0,0.6,0.85)*calm
+	if fidget>0:
+		pose=blend_pose(pose,SKY_SCRATCH if cycle>=9 else SKY_TAP,fidget)
+	var since=t-shot
+	var orb=0.0
+	if since>=0 and since<0.6:
+		var k=since/0.6
+		var swing=keyed_pose([[0.0,SKY_WINDUP],[0.3,SKY_WINDUP],[0.48,SKY_STRIKE],[0.66,SKY_FOLLOW]],k)
+		pose=blend_pose(pose,swing,clampf(minf(k/0.15,(1-k)/0.3),0,1))
+		orb=bump(k,0.35,0.75)
+	var cast=t-spell
+	var palm=0.0
+	if cast>=0 and cast<0.8:
+		var k=cast/0.8
+		var gesture=keyed_pose([[0.0,SKY_SWEEP],[0.2,SKY_SWEEP],[0.45,SKY_RAISE],[0.62,SKY_THRUST]],k)
+		pose=blend_pose(pose,gesture,clampf(minf(k/0.12,(1-k)/0.25),0,1))
+		palm=bump(k,0.25,0.8)
+		orb=maxf(orb,0.5*palm)
+	var turn=yaw+pose[0]
+	var lean=pose[1]
+	var knee=pose[16]
+	var top=pose[2]+480-size*20*(1-cos(knee))
+	var body=h.pos+Vector2(sin(turn),cos(turn))*12*lean/0.13+Vector2(0,360)
+	var root=[euler(turn,0,0),[0,0,0]]
+	var hips=bone(root,[0,46,0],0,lean*0.3,0)
+	var chest=bone(hips,[0,4,0],pose[3],lean*0.7,0)
+	draw_bone(stage,"sky_hips",hips,body,top,size,flash)
+	draw_bone(stage,"sky_chest",chest,body,top,size,flash)
+	draw_bone(stage,"sky_head",bone(chest,[0,22,0],pose[4],pose[5]-lean*0.6,0),body,top,size,flash)
+	draw_bone(stage,"sky_cloak",bone(chest,[0,20,-8],0,-lean*0.9+0.14*w+0.04*sin(phase*2)*w+0.02*breath*calm,0),body,top,size,flash)
+	var hands=[]
+	var forearms=[]
 	for side in [-1,1]:
-		var swing=staff if side==-1 else tome
-		stage.place("arm0"+str(side),shoulder,turn,2.18,top+46*2.18*cos(lean),flash,swing)
-		stage.place("leg0"+str(side),body,turn,2.18,top+23*2.18,flash,-side*walk*0.5)
-	if gem>0.05:
-		# Gem at the head of the staff: (-24, 33, 19) from the shoulder pivot, rotated by the arm pitch.
-		var y=(33*cos(staff)-19*sin(staff))*2.18
-		var z=(33*sin(staff)+19*cos(staff))*2.18
-		var x=-24*2.18
-		var tip=shoulder+Vector2(x*cos(turn)+z*sin(turn),-x*sin(turn)+z*cos(turn))
-		stage.place("spark",tip,turn+clock*3,0.55+0.75*gem,top+46*2.18+y,false)
-	if spark>0.02:
+		var j=6 if side==-1 else 10
+		var upper=bone(chest,[side*15,18,0],pose[j],pose[j+1],pose[j+2])
+		var fore=bone(upper,[side*2.5,-16,0],0,pose[j+3],0)
+		draw_bone(stage,"sky_upper"+str(side),upper,body,top,size,flash)
+		draw_bone(stage,"sky_fore"+str(side),fore,body,top,size,flash)
+		hands.append(bone(fore,[0,-14.4,3.8],0,0,0)[1])
+		forearms.append(fore)
+		var swing=-side*step*0.45
+		var thigh=bone(hips,[side*6,0,0],0,swing-knee*0.5,side*pose[15])
+		var bend=knee+w*0.7*maxf(0,side*cos(phase))
+		draw_bone(stage,"sky_thigh"+str(side),thigh,body,top,size,flash)
+		draw_bone(stage,"sky_shin"+str(side),bone(thigh,[side*1,-20,1],0,bend,0),body,top,size,flash)
+	# The staff stays upright in the right hand. With both hands on it, it runs from the right hand through the left.
+	var grip=hands[0]
+	var staff=euler(turn,pose[17],pose[18])
+	var two=pose[14]
+	if two>0.01:
+		var dx=hands[1][0]-grip[0]
+		var dy=hands[1][1]-grip[1]
+		var dz=hands[1][2]-grip[2]
+		var reach=maxf(sqrt(dx*dx+dy*dy+dz*dz),0.01)
+		var lx=dx*cos(turn)-dz*sin(turn)
+		var lz=dx*sin(turn)+dz*cos(turn)
+		var roll=asin(clampf(-lx/reach,-1,1))
+		var pitch=atan2(lz,dy)
+		staff=euler(turn,pose[17]+(pitch-pose[17])*two,pose[18]+(roll-pose[18])*two)
+	draw_bone(stage,"sky_staff",[staff,grip],body,top,size,flash)
+	if orb>0.05:
+		var head=turn_point(staff,[0,77,0])
+		stage.place("spark",body+Vector2(grip[0]+head[0],grip[2]+head[2])*size,turn+clock*3,0.5+0.8*orb,top+(grip[1]+head[1])*size,false)
+	if palm>0.05:
+		var free=hands[1]
+		stage.place("spark",body+Vector2(free[0],free[2])*size,clock*4,0.4+0.9*palm,top+free[1]*size+12,false)
 		for i in 3:
 			var angle=clock*5+i*TAU/3
-			var ring=body+Vector2(cos(angle),sin(angle))*(70+30*spark)
-			stage.place("spark",ring,angle,0.9*spark,top+60+70*spark+18*sin(angle*2),false)
+			var ring=body+Vector2(cos(angle),sin(angle))*(60+40*palm)
+			stage.place("spark",ring,angle,0.8*palm,top+70+90*palm+18*sin(angle*2),false)
 
 func _draw():
 	if a==null or a.game==null:

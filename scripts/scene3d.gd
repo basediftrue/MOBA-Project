@@ -7,7 +7,7 @@ var camera = Camera3D.new()
 var substrate = StandardMaterial3D.new()
 var bright = StandardMaterial3D.new()
 # Hand-painted look for Sky Assist: a soft brushed texture multiplied over the vertex colours.
-const PAINTED = ["hero0","arm0-1","arm01","leg0-1","leg01"]
+const PAINTED = ["pose0"]
 var painted = StandardMaterial3D.new()
 var painted_bright = StandardMaterial3D.new()
 
@@ -92,7 +92,7 @@ func begin_frame(center,zoom):
 	camera.size = 1440.0/zoom
 	camera.transform = Transform3D(Basis(Vector3(1,0,0),Vector3(0,0.6,-0.8),Vector3(0,0.8,0.6)),target+Vector3(0,2800,2100))
 
-func place(key,p,yaw,size,lift,flash,pitch=0.0):
+func place(key,p,yaw,size,lift,flash,pitch=0.0,roll=0.0):
 	if used==pool.size():
 		var actor = MeshInstance3D.new()
 		add_child(actor)
@@ -101,11 +101,18 @@ func place(key,p,yaw,size,lift,flash,pitch=0.0):
 	used+=1
 	actor.visible = true
 	actor.mesh = library[key]
-	if key in PAINTED:
+	if key in PAINTED or key.begins_with("sky_"):
 		actor.material_override = painted_bright if flash else painted
 	else:
 		actor.material_override = bright if flash else substrate
-	actor.transform = Transform3D((Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)).scaled(Vector3.ONE*size),Vector3(p.x,1.7+lift,p.y))
+	actor.transform = Transform3D((Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,roll)).scaled(Vector3.ONE*size),Vector3(p.x,1.7+lift,p.y))
+
+# Place a mesh with a full rotation, given as a 3 x 3 matrix stored row by row.
+func place_basis(key,p,m,size,lift,flash):
+	place(key,p,0.0,size,lift,flash)
+	var actor = pool[used-1]
+	var turn = Basis(Vector3(m[0],m[3],m[6]),Vector3(m[1],m[4],m[7]),Vector3(m[2],m[5],m[8]))
+	actor.transform = Transform3D(turn.scaled(Vector3.ONE*size),Vector3(p.x,1.7+lift,p.y))
 
 func finish_frame():
 	for i in range(used,pool.size()):
@@ -136,11 +143,15 @@ func portrait(key,angle,aim,width):
 			figures.append(actor)
 	closeup.size=width
 	closeup.position=Vector3(0,aim,1000)
+	# A hero with a baked rest pose (pose0 and so on) is drawn whole.
+	var whole=key.begins_with("hero") and library.has("pose"+key.right(1))
 	for i in 3:
 		var actor=figures[i]
-		actor.visible=i==0 or key.begins_with("hero")
+		actor.visible=i==0 or (key.begins_with("hero") and not whole)
 		if actor.visible:
 			var id=key if i==0 else "arm"+key.right(1)+("-1" if i==1 else "1")
+			if whole:
+				id="pose"+key.right(1)
 			actor.mesh=library[id]
 			actor.material_override=painted if id in PAINTED else substrate
 			actor.transform=Transform3D(Basis(Vector3.UP,angle),Vector3(0,0 if i==0 else 46,0))

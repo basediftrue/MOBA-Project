@@ -1,6 +1,6 @@
 "use strict";
 // Lightweight desktop-browser playback for the Godot demo.
-const {sin,cos,round,sign,abs,sqrt,min,max,PI}=Math,
+const {sin,cos,asin,round,sign,abs,sqrt,min,max,PI}=Math,
       minf=min,maxf=max,floori=Math.floor,ceili=Math.ceil,roundi=round,int=Math.trunc,
       str=String,float=Number,TAU=PI*2,INF=Infinity,HORIZONTAL_ALIGNMENT_LEFT=0,KEY_SHIFT='Shift',
       clampf=(a,b,c)=>max(b,min(a,c)),fmod=(a,b)=>a%b;
