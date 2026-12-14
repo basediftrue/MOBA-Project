@@ -114,6 +114,7 @@ async function ready(){
  const decoded=atob("ARENA_BYTES"),packed=new Uint8Array(decoded.length);
  for(let i=0;i<decoded.length;i++)packed[i]=decoded.charCodeAt(i);
  walkData=Uint8Array.from(atob("WALK_BYTES"),c=>c.charCodeAt(0));
+ sightData=Uint8Array.from(atob("SIGHT_BYTES"),c=>c.charCodeAt(0));
  reset();
  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
  a.stage=stage3D(new Uint8Array(await new Response(stream).arrayBuffer()));
@@ -132,7 +133,7 @@ ready().catch(e=>{console.error(e);const message=document.getElementById('loadin
 FONT_LICENSE
 -->
 </body></html>'''
-for k,n in [('GOODS_PNG','goods.png'),('UI_FONT','NotoSans-Bold.ttf'),('TITLE_FONT','LiberationSerif-Bold.ttf'),('FIELD_PNG','glade.png'),('UNITS_PNG','champions.png'),('ARENA_BYTES','arena.bin'),('RUNE_PNG','runes.png'),('MAP_PNG','chart.png'),('WALK_BYTES','walk.bin')]:
+for k,n in [('GOODS_PNG','goods.png'),('UI_FONT','NotoSans-Bold.ttf'),('TITLE_FONT','LiberationSerif-Bold.ttf'),('FIELD_PNG','glade.png'),('UNITS_PNG','champions.png'),('ARENA_BYTES','arena.bin'),('RUNE_PNG','runes.png'),('MAP_PNG','chart.png'),('WALK_BYTES','walk.bin'),('SIGHT_BYTES','sight.bin')]:
  html=html.replace(k,data(n))
 html=html.replace('GAME_SCRIPT',script).replace('FONT_LICENSE',(resource('Sans-License.txt')+'\n'+resource('Serif-License.txt')).replace('--','—'))
 P('../Briarwake-Phase4.html').write_text(html,encoding='utf-8')

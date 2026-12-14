@@ -617,6 +617,8 @@ func _init(options = {}):
 			var mid=nav.snap(Vector2(0,upper*670))
 			var end=nav.snap(HOME[1-team]+Vector2(side*290,0))
 			routes.append([start]+nav.route(start,mid)+nav.route(mid,end))
+	hero_sight=options.get("hero_sight",1800)
+	dawn=6.0+rng.randi_range(0,59)/60.0
 	update_sight()
 
 # Seat 0 on team 0 is the hero on this computer. With bots off, every seat is
@@ -661,22 +663,44 @@ var pending=-1
 var aimed_item=-1
 var camera_jump=false
 
+# Day and night follow Warcraft 3: a full day lasts 8 minutes, day runs from
+# 6:00 to 18:00, and the original map starts each match between 6:00 and 7:00.
+const DAY_LENGTH=480.0
+var dawn=6.0
+
+func hour():
+	return fmod(dawn+elapsed*24.0/DAY_LENGTH,24.0)
+
+func is_night():
+	var t=hour()
+	return t<6.0 or t>=18.0
+
+# Sight radius by kind, [day, night], from the original map and stock Warcraft 3.
+# Heroes see 1800 day and night. hero_sight can lower it for testing.
+const SIGHT={"hero":[1800,1800],"minion":[1400,800],"escort":[1400,800],"tower":[1600,900],"core":[900,900],"shop":[620,620]}
+var hero_sight=1800
+
+func sight_of(u):
+	if u.kind=="hero":
+		return hero_sight
+	return SIGHT[u.kind][1 if is_night() else 0]
+
 func update_sight():
 	var count=0
 	for u in defenses[0]:
 		if living(u):
 			count+=1
-	if fog.begin(count):
+	if fog.begin(count+(1000 if is_night() else 0)):
 		for u in defenses[0]+stores:
 			if u.team==0 and living(u):
-				fog.reveal(u.pos,1250 if u.kind=="core" else (620 if u.kind=="shop" else 1000))
+				fog.reveal(u.pos,sight_of(u))
 		fog.freeze()
 	for ally in team_heroes(0):
 		if living(ally):
-			fog.reveal(ally.pos,1800)
+			fog.reveal(ally.pos,sight_of(ally))
 	for m in minions:
 		if m.team==0 and m.delay<=0 and living(m):
-			fog.reveal(m.pos,850)
+			fog.reveal(m.pos,sight_of(m))
 	if inspected!=null and not visible_unit(inspected):
 		close_panel()
 	var h=player_hero()
@@ -1672,7 +1696,7 @@ func send_unit(team,lane,kind,hp,dmg,offset,info=[]):
 		m.speed=info[7]
 		m.reach=info[8]
 		m.experience=troop_xp(m.tier)
-	m.merge({"detour":[],"detour_next":0,"offroad":false,"detour_goal":m.pos},true)
+	m.merge({"detour":[],"detour_next":0,"offroad":false,"detour_goal":m.pos,"braced":false},true)
 	minions.append(m)
 
 func spawn_wave():
@@ -1737,6 +1761,7 @@ func wave_step(dt):
 		if m.delay>0:
 			m.delay-=dt
 			continue
+		m.braced=false
 		var other=1-m.team
 		var ally=aura_source(m)
 		var buff=ally!=null
@@ -1775,6 +1800,7 @@ func wave_step(dt):
 			elif scan:
 				march(m,target.pos)
 			continue
+		m.braced=true
 		m.heading=(target.pos-m.pos).normalized()
 		if m.attack<=0:
 			m.attack=m.interval/(1+ally.haste if buff else 1.0)
@@ -1783,10 +1809,73 @@ func wave_step(dt):
 			hit(m,target,roundi(m.power*(1+ally.aura_damage if buff else 1.0)))
 			if buff and m.reach<250:
 				heal(m,m.power*ally.drain)
+	separate()
 	for i in range(minions.size()-1,-1,-1):
 		if not living(minions[i]):
 			minions[i].mark=null
 			minions.remove_at(i)
+
+# Collision, as in Warcraft 3: units cannot stand inside each other. Troops
+# that overlap push apart. A troop that is already attacking holds its spot
+# and heroes never yield, so troops arriving behind slide sideways and form a
+# fighting line instead of stacking on one point. Sizes are collision radii.
+func body_size(u):
+	if u.kind=="hero":
+		return 32.0
+	if u.kind=="escort":
+		return 48.0
+	return 31.0
+
+func separate():
+	var bodies=[]
+	for m in minions:
+		if living(m) and m.delay<=0:
+			bodies.append(m)
+	for h in heroes:
+		if living(h):
+			bodies.append(h)
+	var cells={}
+	for k in bodies.size():
+		var key=floori(bodies[k].pos.x/128.0)*4096+floori(bodies[k].pos.y/128.0)
+		if cells.get(key,null)==null:
+			cells[key]=[]
+		cells[key].append(k)
+	var pushes=[]
+	for k in bodies.size():
+		var u=bodies[k]
+		var push=Vector2.ZERO
+		if u.kind!="hero":
+			var cx=floori(u.pos.x/128.0)
+			var cy=floori(u.pos.y/128.0)
+			for gx in range(cx-1,cx+2):
+				for gy in range(cy-1,cy+2):
+					for j in cells.get(gx*4096+gy,[]):
+						if j==k:
+							continue
+						var o=bodies[j]
+						var gap=u.pos-o.pos
+						var room=body_size(u)+body_size(o)
+						var d=gap.length()
+						if d>=room:
+							continue
+						if d<0.5:
+							gap=Vector2.from_angle(k*2.399+j)
+							d=1.0
+						var share=0.5
+						if o.kind=="hero" or (o.braced and not u.braced):
+							share=0.9
+						elif u.braced and not o.braced:
+							share=0.1
+						push+=gap/d*(room-d)*share
+		pushes.append(push)
+	for k in bodies.size():
+		var push=pushes[k]
+		if push.length()>0.01:
+			if push.length()>40:
+				push=push.normalized()*40
+			var dest=bodies[k].pos+push
+			if nav.open_at(dest):
+				bodies[k].pos=dest
 
 func tower_step(dt):
 	tower_clock-=dt

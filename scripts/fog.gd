@@ -1,5 +1,6 @@
 extends RefCounted
 ## Align with the 64-unit terrain grid. Retain explored ground, never live enemy data.
+## Trees from art/sight.bin block line of sight. tools/web/fog.js must match.
 const N = 384
 var memory = PackedByteArray()
 var mask = PackedByteArray()
@@ -8,6 +9,8 @@ var tex
 var brushes = {}
 var static_count=-1
 var base=PackedByteArray()
+var sight=FileAccess.get_file_as_bytes("res://art/sight.bin")
+var seen=PackedByteArray()
 
 func _init():
 	memory.resize(N*N*4)
@@ -30,41 +33,68 @@ func begin(count:int):
 func freeze():
 	base=mask.duplicate()
 
+# Each brush lists the cells around a viewer, nearest first. Every cell names a
+# parent: the next cell back toward the viewer on a straight line. A cell is in
+# sight only if its parent is in sight and is not a tree, so trees cast shadows
+# the way they do in Warcraft 3. The viewer's own cell never blocks.
+func brush_for(radius:int) -> PackedInt32Array:
+	if brushes.has(radius):
+		return brushes[radius]
+	var extent = ceili((radius+210)/64.0)
+	var cells = []
+	for dy in range(-extent,extent+1):
+		for dx in range(-extent,extent+1):
+			var t=clampf((sqrt(dx*dx+dy*dy)*64-radius+210)/420.0,0,1)
+			if t<1:
+				cells.append([maxi(absi(dx),absi(dy)),dx*dx+dy*dy,dx,dy,roundi(221*t*t*(3-2*t))])
+	cells.sort_custom(func(a,b): return a[0]<b[0] or (a[0]==b[0] and (a[1]<b[1] or (a[1]==b[1] and (a[3]<b[3] or (a[3]==b[3] and a[2]<b[2]))))))
+	var index = {}
+	for k in cells.size():
+		index[Vector2i(cells[k][2],cells[k][3])]=k
+	var data = PackedInt32Array()
+	for c in cells:
+		var d:int=c[0]
+		var parent=-1
+		if d>0:
+			parent=index[Vector2i(roundi(c[2]*(d-1)/float(d)),roundi(c[3]*(d-1)/float(d)))]
+		data.append_array([c[2],c[3],c[4],parent])
+	brushes[radius]=data
+	return data
+
 func reveal(p:Vector2, radius:int):
 	var x = floori((p.x+14336)/64)
 	var y = floori((p.y+12288)/64)
-	if not brushes.has(radius):
-		var rows = []
-		var extent = ceili((radius+210)/64.0)
-		for dy in range(-extent,extent+1):
-			var row=PackedInt32Array()
-			for dx in range(-extent,extent+1):
-				var t=clampf((sqrt(dx*dx+dy*dy)*64-radius+210)/420.0,0,1)
-				if t<1:
-					row.append(dx)
-					row.append(roundi(221*t*t*(3-2*t)))
-			rows.append(row)
-		brushes[radius]=rows
-	var brush:Array = brushes[radius]
+	var data = brush_for(radius)
+	var n:int = data.size()/4
+	if seen.size()<n:
+		seen.resize(n)
 	var cached=not base.is_empty()
-	var yy = y-floori(brush.size()*0.5)
-	for raw in brush:
-		var row:PackedInt32Array=raw
-		if yy>=0 and yy<N:
-			var offset = (yy*N+x)*4+3
-			for k in range(0,row.size(),2):
-				var xx:int=row[k]+x
-				if xx<0 or xx>=N:
-					continue
-				var i:int=offset+4*row[k]
-				var v:int=row[k+1]
-				if v<mask[i]:
-					mask[i]=v
-				if v<100 and memory[i]>139:
-					memory[i]=139
-					if cached and base[i]>139:
-						base[i]=139
-		yy+=1
+	for k in n:
+		var o:int=k*4
+		var par:int=data[o+3]
+		if par>=0 and seen[par]!=1:
+			seen[k]=0
+			continue
+		var xx:int=x+data[o]
+		var yy:int=y+data[o+1]
+		if xx<0 or xx>=N or yy<0 or yy>=N:
+			seen[k]=0
+			continue
+		var cell:int=yy*N+xx
+		seen[k]=2 if par>=0 and sight.size()==N*N and sight[cell]==1 else 1
+		var i:int=cell*4+3
+		var v:int=data[o+2]
+		if v<mask[i]:
+			mask[i]=v
+		if v<100 and memory[i]>139:
+			memory[i]=139
+			if cached and base[i]>139:
+				base[i]=139
+
+func blocks_sight(p:Vector2):
+	var x=floori((p.x+14336)/64)
+	var y=floori((p.y+12288)/64)
+	return x>=0 and y>=0 and x<N and y<N and sight.size()==N*N and sight[y*N+x]==1
 
 func sample(p:Vector2):
 	var x=floori((p.x+14336)/64)

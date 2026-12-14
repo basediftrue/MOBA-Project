@@ -1,7 +1,8 @@
-// Same grid, feathered sight radius and memory as scripts/fog.gd.
+// Same grid, feathered sight radius, tree line of sight and memory as scripts/fog.gd.
+let sightData;
 const Fog={new(){
  const n=384, memory=new Uint8Array(n*n).fill(221),mask=memory.slice(),brushes=new Map();
- let staticCount=-1,base=null,dirty=true,layer,paint,pixels;
+ let staticCount=-1,base=null,dirty=true,layer,paint,pixels,seen=new Uint8Array(0);
  return {
   begin(count){
    dirty=true;
@@ -9,25 +10,39 @@ const Fog={new(){
    staticCount=count;base=null;mask.set(memory);return true
   },
   freeze(){base=mask.slice()},
+  // Nearest cells first, each with the parent cell one step back toward the
+  // viewer. Trees in sightData stop sight past them. Mirrors scripts/fog.gd.
   reveal(p,radius){
    const x=floori((p.x+14336)/64),y=floori((p.y+12288)/64);
    if(!brushes.has(radius)){
-    const extent=ceili((radius+210)/64),b=[];
+    const extent=ceili((radius+210)/64),cells=[],index=new Map(),near=v=>v<0?-Math.round(-v):Math.round(v);
     for(let dy=-extent;dy<=extent;dy++)for(let dx=-extent;dx<=extent;dx++){
      const t=clampf((Math.hypot(dx,dy)*64-radius+210)/420,0,1);
-     if(t<1)b.push(dx,dy,round(221*t*t*(3-2*t)))
+     if(t<1)cells.push([Math.max(Math.abs(dx),Math.abs(dy)),dx*dx+dy*dy,dx,dy,near(221*t*t*(3-2*t))])
     }
+    cells.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[3]-b[3]||a[2]-b[2]);
+    cells.forEach((c,k)=>index.set(c[2]+','+c[3],k));
+    const b=new Int32Array(cells.length*4);
+    cells.forEach((c,k)=>{
+     const d=c[0];
+     b.set([c[2],c[3],c[4],d>0?index.get(near(c[2]*(d-1)/d)+','+near(c[3]*(d-1)/d)):-1],k*4)
+    });
     brushes.set(radius,b)
    }
-   const brush=brushes.get(radius);
-   for(let k=0;k<brush.length;k+=3){
-    const xx=x+brush[k],yy=y+brush[k+1],v=brush[k+2];
-    if(xx<0||xx>=n||yy<0||yy>=n)continue;
-    const i=yy*n+xx;
+   const brush=brushes.get(radius),count=brush.length/4;
+   if(seen.length<count)seen=new Uint8Array(count);
+   for(let k=0;k<count;k++){
+    const o=k*4,par=brush[o+3];
+    if(par>=0&&seen[par]!==1){seen[k]=0;continue}
+    const xx=x+brush[o],yy=y+brush[o+1];
+    if(xx<0||xx>=n||yy<0||yy>=n){seen[k]=0;continue}
+    const i=yy*n+xx,v=brush[o+2];
+    seen[k]=par>=0&&sightData&&sightData[i]===1?2:1;
     if(v<mask[i])mask[i]=v;
     if(v<100&&memory[i]>139){memory[i]=139;if(base&&base[i]>139)base[i]=139}
    }
   },
+  blocks_sight(p){const x=floori((p.x+14336)/64),y=floori((p.y+12288)/64);return x>=0&&y>=0&&x<n&&y<n&&!!sightData&&sightData[y*n+x]===1},
   sample(p){const x=floori((p.x+14336)/64),y=floori((p.y+12288)/64);return x<0||y<0||x>=n||y>=n?221:mask[y*n+x]},
   texture(){
    if(!layer){

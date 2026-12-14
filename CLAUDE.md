@@ -27,17 +27,19 @@ godot --headless -s tests/orders.gd
 godot --headless -s tests/roster.gd
 godot --headless -s tests/scene.gd
 godot --headless -s tests/multiplayer.gd
+godot --headless -s tests/sight.gd
 godot --headless --export-pack "Windows Desktop" ../Briarwake.pck
 godot --headless --main-pack ../Briarwake.pck --quit-after 6
 ```
 
-The rules test runs 187 checks including unit selection, income, skill points, stock, scroll combinations, inventory, stats, auras, placement, routes, projectiles and timeout. Controls cover 27 native input checks. The orders suite covers 73 checks for sight, spell validation, staff use, tower attacks and all six hero layouts. Roster simulates the opening Ogre Warrior hunt for each hero. Scene exercises the native UI and actor pool over multiple frames, including 5v5 matches. Multiplayer runs 36 checks for unit ids, rosters with and without bots, orders and seeded repeatability. Inspect console output for script errors as well as exit codes.
+The rules test runs 187 checks including unit selection, income, skill points, stock, scroll combinations, inventory, stats, auras, placement, routes, projectiles and timeout. Controls cover 27 native input checks. The orders suite covers 73 checks for sight, spell validation, staff use, tower attacks and all six hero layouts. Roster simulates the opening Ogre Warrior hunt for each hero. Scene exercises the native UI and actor pool over multiple frames, including 5v5 matches. Multiplayer runs 36 checks for unit ids, rosters with and without bots, orders, seeded repeatability, missiles and data-driven ranges. Sight runs 17 checks for tree line of sight, day and night ranges and troop collision. Inspect console output for script errors as well as exit codes.
 
 For optional asset changes and the portable preview use Python 3.10+ with the standard library. The preview test uses Node 24 and `@napi-rs/canvas`. Install that package in a separate development directory above the extracted folder if needed. Only run the first two commands when rebaking art.
 
 ```sh
 python tools/forge.py
 python tools/chart.py
+python tools/sight.py
 python tools/web/build.py
 node tools/web/check.cjs
 ```
@@ -47,7 +49,7 @@ Set BRIAR_FRAMES=1 before the Node check to save rendered frames beside the HTML
 ## Phase 4 data and priorities
 
 - The map's ability hotkeys determine ROWS. The four skills use Z, X, C and V. O opens learning. The B key only trains attributes in that panel. Shops open from a merchant. Keep direct pickup, unit selection and cast targeting separate.
-- The rules use pending for cursor selection and queued for out-of-range casts. Check visibility and validity before spending mana. Images for fog are built by scripts/fog.gd and tools/web/fog.js. Both use the 64-unit walk grid, a cached mask for structures, a memory layer and dynamic allied sight. Update both implementations together.
+- The rules use pending for cursor selection and queued for out-of-range casts. Check visibility and validity before spending mana. Images for fog are built by scripts/fog.gd and tools/web/fog.js. Both use the 64-unit walk grid, a cached mask for structures, a memory layer and dynamic allied sight. Trees in `art/sight.bin` (baked by `tools/sight.py` from the original map's tree list) block line of sight: each brush cell has a parent one step toward the viewer and is lit only if the parent is lit and not a tree. Sight ranges come from `SIGHT` by unit kind, with an 8-minute day/night cycle starting at dawn, so new heroes get the same rules automatically. Lane troops and heroes have collision radii (`body_size`, `separate()`). Update both fog implementations together.
 - Targeted staff casts follow the live unit across the four-second channel. The 15-second cooldown matches the original map. Radial sight is a prototype setting. Every hero starts with `START_ITEMS` (Medallion of Courage and Staff of Teleportation). Pass `"start_items":[]` for an empty bag in tests. Ranged hero attacks are missiles at 900 units per second. Always call `merge(dict,true)` in rules.gd: without `true`, Godot keeps old keys, while the web build overwrites them. Compare visual timing with footage when available.
 
 - The in-game card reads ITEMS, STOCK, VENDORS and RECIPES in scripts/rules.gd. An item row stores name, atlas tile, Strength, Agility, Intelligence, armor, damage, description, price, HP, mana, haste, HP regeneration, mana regeneration, evasion, type and source key. Type 1 applies immediately and type 2 marks scrolls. Update RECIPES.md when changing stock or costs.

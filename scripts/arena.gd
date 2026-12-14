@@ -12,6 +12,8 @@ extends Node2D
 ## stand still until online play can give them orders.
 @export var bots_fill_seats: bool = true
 @export_range(6.0,90.0,1.0) var wave_interval_seconds: float = 45
+## How far heroes see. The original map uses 1800. Trees still block sight.
+@export_range(600,1800,50) var hero_sight: int = 1800
 ## Zero gives a fresh random sequence. Any other value repeats it.
 @export var random_seed: int = 0
 
@@ -51,7 +53,7 @@ func reset():
 	game = Rules.new({"selected":chosen,
 		"elite_respawn":boss_respawn_seconds, "wave_interval":wave_interval_seconds,
 		"seed":random_seed, "rival_enabled":enable_rival and not practice,
-		"team_size":heroes_per_team, "bots":bots_fill_seats})
+		"team_size":heroes_per_team, "bots":bots_fill_seats, "hero_sight":hero_sight})
 	paused = false
 	started = false
 	animation_time = 0.0
