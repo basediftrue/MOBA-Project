@@ -1027,7 +1027,7 @@ func action(i):
 			if game.trade(game.STOCK[game.vendor][i]):
 				a.started=true
 		elif game.mode==2 and i<5:
-			game.learn(player,game.ROWS[player.choice][i] if i<4 else 4)
+			game.order("learn",{"skill":game.ROWS[player.choice][i] if i<4 else 4})
 		return
 	if game.inspected!=null and game.inspected!=player:
 		if i==0:
@@ -1047,10 +1047,7 @@ func action(i):
 		a.order=1
 	elif i==1 or i==2:
 		a.order=0
-		game.halt(player)
-		player.hold=i==2
-		if i==1:
-			player.attack=maxf(player.attack,0.3)
+		game.order("stop",{"hold":i==2})
 	elif i==3:
 		a.order=2
 	elif i==4:
@@ -1067,7 +1064,7 @@ func hotkey(code):
 		elif game.mode!=0 or game.inspected!=null:
 			game.close_panel()
 		elif player.queued>=0 or player.channel>0:
-			game.halt(player)
+			game.order("stop")
 		else:
 			return false
 		a.order=0
@@ -1114,8 +1111,7 @@ func issue(p,mini):
 	if a.order==3:
 		g.patrol_to(point)
 	elif a.order==1 or mini:
-		g.command(me,point)
-		me.attack_move=a.order==2
+		g.order("move",{"to":point,"attack":a.order==2})
 		g.fx("ring",g.nav.snap(point),Vector2(85,0),RED if a.order==2 else MINT,0.42)
 	else:
 		g.manual_move(point,a.zoom,a.order==2)

@@ -556,6 +556,8 @@ var move_vector = Vector2.ZERO
 # unit is which without relying on list positions.
 var next_id = 0
 var team_size = 1
+var bots = true
+var picks = []
 var player_id = 0
 var stats = {"hunts":0, "attempts":0, "boss_time":0.0, "misses":0, "steals":0, "kills":0, "deaths":0}
 
@@ -570,6 +572,8 @@ func _init(options = {}):
 	else:
 		rng.randomize()
 	team_size = clampi(options.get("team_size",1),1,5)
+	bots = options.get("bots",true)
+	picks = options.get("picks",[])
 	for team in 2:
 		for seat in team_size:
 			add_hero(team,seat)
@@ -610,20 +614,23 @@ func _init(options = {}):
 			routes.append([start]+nav.route(start,mid)+nav.route(mid,end))
 	update_sight()
 
-# Seat 0 on team 0 is the local player. Every other seat is a bot for now.
-# A future server would mark seats as human when a player joins them.
+# Seat 0 on team 0 is the hero on this computer. With bots off, every seat is
+# a human hero that only moves when an order names it, which is how a future
+# server will run real players. Bots are a demo and test tool. picks lists a
+# hero choice for each seat, team 0 first.
 func add_hero(team,seat):
-	var bot=team!=0 or seat>0
+	var bot=bots and (team!=0 or seat>0)
 	var start=SPAWN[team] if seat==0 else nav.snap(SPAWN[team]+Vector2(0,[0,-150,150,-300,300][seat]))
 	var h = unit("hero", team, start, HERO_HP, HERO_DAMAGE)
-	var choice = selected if not bot else 6
+	var index=team*team_size+seat
+	var choice = 6 if bot else (picks[index] if index<picks.size() else selected)
 	h.merge({"seat":seat,"bot":bot,"choice":choice,"spell":0.0,"cast_time":0.0,"rage":0.0,"reborn":false,"gift":"","goal":h.pos, "focus":null, "chase":false, "burst":0.0, "blink":0.0,
 		"hide":0, "moss":0, "shard":0, "hearts":0,
 		"channel":0.0, "port":null, "port_id":-1, "tele_cd":0.0, "queued":-1, "cast_target":null, "cast_point":h.pos, "cast_item":-1, "patrol":[], "immune":0.0, "crowns":0, "fangs":0, "hits":0,
 		"retreat":false, "walking":false, "clears":0, "facing":1 if team==0 else -1})
 	heroes.append(h)
 	h.merge({"slots":[-1,-1,-1,-1,-1,-1],"tier":1,"xp":0,"gold":3000,"armor":0,"mana":0.0,"max_mana":1,"strength":0,"agility":0,"intellect":0,"speed":0,"reach":REACH[choice],"interval":1.0,"route":[],"next":0,"heading":Vector2(1 if team==0 else -1,0),"refresh":0.0,"aim":h.pos,"attack_move":false,"hold":false,"wants":null})
-	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[selected] if not bot else ("Ally" if team==0 else "Rival"),"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
+	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[choice] if not bot else ("Ally" if team==0 else "Rival"),"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
 	derive(h)
 	h.hp=h.max_hp
 	h.mana=h.max_mana
@@ -740,7 +747,7 @@ func begin_cast(i,item=-1):
 		halt(h)
 	notice_time=0
 	if i<4 and cast_range(h,i)==0:
-		skill_cast(h,i)
+		order("cast",{"skill":i})
 		return true
 	pending=i
 	aimed_item=item
@@ -782,6 +789,22 @@ func choose_target(p,u):
 	var item=aimed_item
 	cancel_aim()
 	notice_time=0
+	return order("cast",{"skill":i,"target":u.id if u!=null else 0,"to":p,"item":item})
+
+# The match side of a cast order. It checks the target again because a remote
+# player's order cannot be trusted.
+func cast_at(h,i,u,p,item):
+	if not living(h) or h.channel>0 or i<0 or i>6:
+		return false
+	if i<4 and (h.ranks[i]==0 or passive(h,i)):
+		return false
+	if i<4 and cast_range(h,i)==0:
+		skill_cast(h,i)
+		return true
+	if not target_ok(h,i,u):
+		return false
+	if i>=4 and (item not in h.slots or item<0):
+		return false
 	if i==4:
 		halt(h)
 		h.port=u
@@ -994,6 +1017,8 @@ func learn(h,i):
 func trained(h,i):
 	if h.ranks[i]>0 or h.bot:
 		return true
+	if not is_player(h):
+		return false
 	mode=2
 	inspected=null
 	tell("Learn "+TALENTS[h.choice][i]+" first    •    O opens skills",GOLD)
@@ -1233,8 +1258,16 @@ func store_ready():
 	return living(h) and inspected!=null and inspected.kind=="shop" and inspected.team==h.team and distance(h,inspected)<=1200
 
 func trade(id):
-	var h=player_hero()
 	if mode!=1 or id not in STOCK[vendor] or not store_ready():
+		tell("Move closer to a friendly shop",RED)
+		return false
+	return order("buy",{"item":id,"shop":inspected.id})
+
+func near_shop(h,shop):
+	return living(h) and shop!=null and shop.kind=="shop" and shop.team==h.team and distance(h,shop)<=1200
+
+func buy(h,id,shop):
+	if not near_shop(h,shop) or id not in STOCK[shop.vendor]:
 		tell("Move closer to a friendly shop",RED)
 		return false
 	var price=ITEMS[id][8]
@@ -1251,6 +1284,12 @@ func trade(id):
 func sell(slot):
 	var h=player_hero()
 	if slot<0 or slot>=6 or h.slots[slot]<0 or not store_ready():
+		tell("Move near a friendly shop to sell",RED)
+		return
+	order("sell",{"slot":slot,"shop":inspected.id})
+
+func sell_slot(h,slot,shop):
+	if slot<0 or slot>=6 or h.slots[slot]<0 or not near_shop(h,shop):
 		tell("Move near a friendly shop to sell",RED)
 		return
 	var d=ITEMS[h.slots[slot]]
@@ -1307,7 +1346,9 @@ func collect(h,d):
 	return true
 
 func inventory(slot,drop):
-	var h=player_hero()
+	order("item",{"slot":slot,"drop":drop})
+
+func use_slot(h,slot,drop):
 	if not living(h) or slot<0 or slot>=6 or h.slots[slot]<0:
 		return
 	if h.channel>0 and not drop:
@@ -1869,21 +1910,77 @@ func item_at(p,zoom):
 	return null
 
 func patrol_to(p):
-	var h=player_hero()
-	command(h,p)
-	h.patrol=[h.pos,nav.snap(p)]
-	h.attack_move=true
+	order("patrol",{"to":p})
 
 func manual_move(p,zoom=0.54,attack=false):
 	var d=item_at(p,zoom)
 	if d!=null:
-		request_item(player_hero(),d)
+		order("pickup",{"drop":d.id})
 		return
 	var target=pick_target(p,zoom)
-	command(player_hero(),target.pos if target!=null else p,target)
+	order("move",{"to":p,"target":target.id if target!=null else 0,"attack":attack})
 	if target==null:
-		player_hero().attack_move=attack
 		fx("ring",nav.snap(p),Vector2(90,0),RED if attack else TEAL,0.42)
+
+# Player orders. Input code turns clicks and keys into small orders made only
+# of numbers, text and points, then the match applies them here. Units are
+# named by id. A future server would receive these same orders from every
+# player, apply them, and send the results back.
+var orders=[]
+
+func order(kind,data={},h=null):
+	if h==null:
+		h=player_hero()
+	if h==null:
+		return false
+	var o={"kind":kind,"hero":h.id,"time":elapsed}
+	o.merge(data)
+	orders.append(o)
+	if orders.size()>400:
+		orders.remove_at(0)
+	return apply_order(o)
+
+func apply_order(o):
+	var h=null
+	for u in heroes:
+		if u.id==o.hero:
+			h=u
+	if h==null:
+		return false
+	var kind=o.kind
+	if kind=="move":
+		var target=find_unit(o.get("target",0))
+		command(h,target.pos if target!=null else o.to,target)
+		if target==null:
+			h.attack_move=o.get("attack",false)
+		return true
+	if kind=="patrol":
+		command(h,o.to)
+		h.patrol=[h.pos,nav.snap(o.to)]
+		h.attack_move=true
+		return true
+	if kind=="pickup":
+		request_item(h,find_drop(o.drop))
+		return true
+	if kind=="stop":
+		halt(h)
+		if not o.get("hold",true):
+			h.hold=false
+			h.attack=maxf(h.attack,0.3)
+		return true
+	if kind=="cast":
+		return cast_at(h,o.skill,find_unit(o.get("target",0)),o.get("to",h.pos),o.get("item",-1))
+	if kind=="learn":
+		return learn(h,o.skill)
+	if kind=="buy":
+		return buy(h,o.item,find_unit(o.shop))
+	if kind=="sell":
+		sell_slot(h,o.slot,find_unit(o.shop))
+		return true
+	if kind=="item":
+		use_slot(h,o.slot,o.drop)
+		return true
+	return false
 
 func blink(h,direction,using_item=false):
 	if using_item and not (owns(h,"desc") or owns(h,"I01E") or owns(h,"I03X")):
