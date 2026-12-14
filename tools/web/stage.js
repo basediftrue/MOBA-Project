@@ -138,6 +138,7 @@ function stage3D(bytes){
   portrait,
   begin_frame(c,s){center=c;zoom=s;if(a.drafting)return;clear();for(let mesh of terrain)if(abs(mesh.x-c.x)<720/s+785&&abs(mesh.z-c.y)<640/s+910)draw(mesh,0,0,EYE,1,0,false)},
   place(name,p,angle,size,lift,flash,pitch=0,roll=0){if(!a.drafting)draw(solids[name],p.x,p.y,euler3(angle,pitch,roll),size,lift+1.7,flash)},
+  has_model(choice){return false},
   place_basis(name,p,m,size,lift,flash){if(!a.drafting)draw(solids[name],p.x,p.y,m,size,lift+1.7,flash)},
   finish_frame(){if(!a.drafting)finish()}
  }

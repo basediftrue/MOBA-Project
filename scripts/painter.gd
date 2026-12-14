@@ -132,6 +132,9 @@ func request_world():
 
 # Hero figure: body, two arms and two legs. Sky Assist has its own idle, attack and cast poses.
 func pose_hero(stage,h,yaw):
+	if stage.has_model(h.choice):
+		pose_model(stage,h,yaw)
+		return
 	if h.choice==0:
 		pose_sky_assist(stage,h,yaw)
 		return
@@ -151,6 +154,24 @@ func pose_hero(stage,h,yaw):
 		stage.place("leg"+limb,body,turn,2.18,lift+480+23*2.18,h.flash>0,-side*walk*0.63)
 		if chant>0.02:
 			stage.place("spark",p+Vector2(sin(yaw)*46+side*cos(yaw)*61,cos(yaw)*46-side*sin(yaw)*61),turn,chant,115+38*chant,false)
+
+# Imported hero model: pick the animation from the game state. Attacks and spells play from their start.
+func pose_model(stage,h,yaw):
+	var memory=stride.get(h.id,[0.0,t,h.hits,-9.0,-9.0,0.0])
+	var shot=t if h.hits!=memory[2] else memory[3]
+	var spell=t if h.cast_time>memory[5] else memory[4]
+	stride[h.id]=[0.0,t,h.hits,shot,spell,h.cast_time]
+	var state="walk" if h.walking else "idle"
+	var since=-1.0
+	if t-shot<stage.model_time(h.choice,"attack") and shot>spell:
+		state="attack"
+		since=t-shot
+	if t-spell<stage.model_time(h.choice,"cast") and spell>=shot:
+		state="cast"
+		since=t-spell
+	if h.hp<=0:
+		state="death"
+	stage.place_model(h.id,h.choice,h.pos+Vector2(0,360),yaw,480,state,since)
 
 # Smooth 0..1 bump over the span [a, b] of a 0..1 phase.
 func bump(k,a,b):

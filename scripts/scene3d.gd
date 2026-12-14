@@ -11,6 +11,67 @@ const PAINTED = ["pose0"]
 var painted = StandardMaterial3D.new()
 var painted_bright = StandardMaterial3D.new()
 
+# Imported, rigged hero models by hero choice. Heroes not listed here use the baked meshes in arena.bin.
+# clips: the model's animation for each game state; hide: props of the model to leave out; scale: model units to world units.
+const HERO_MODELS = {
+	0: {"scene":"res://art/heroes/mage/Mage.glb","scale":88.0,"hide":["1H_Wand","Spellbook","Spellbook_open"],
+		"clips":{"idle":"Idle","walk":"Walking_A","attack":"Spellcast_Shoot","cast":"Spellcast_Raise","death":"Death_A"},
+		"loops":["idle","walk"],"rates":{"cast":1.8}},
+}
+var models = {}
+var clip_lengths = {}
+var model_used = {}
+var shine = DirectionalLight3D.new()
+
+func has_model(choice):
+	return HERO_MODELS.has(choice)
+
+func make_model(choice,world):
+	var data = HERO_MODELS[choice]
+	var figure = load(data.scene).instantiate()
+	for name in data.hide:
+		var prop = figure.find_child(name,true,false)
+		if prop != null:
+			prop.visible = false
+	var player = figure.find_children("*","AnimationPlayer",true,false)[0]
+	for state in data.loops:
+		player.get_animation(data.clips[state]).loop_mode = Animation.LOOP_LINEAR
+	for mesh in figure.find_children("*","MeshInstance3D",true,false):
+		mesh.layers = 2
+	world.add_child(figure)
+	return {"node":figure,"player":player,"clip":"","since":-1.0}
+
+# Draw an imported hero. state is idle, walk, attack, cast or death; since is how long ago a one-shot state began.
+# Seconds a state's animation lasts at its playback rate.
+func model_time(choice,state):
+	var data = HERO_MODELS[choice]
+	var rate = data.rates.get(state,1.0)
+	if not clip_lengths.has(data.clips[state]):
+		var figure = load(data.scene).instantiate()
+		var player = figure.find_children("*","AnimationPlayer",true,false)[0]
+		for key in data.clips:
+			clip_lengths[data.clips[key]] = player.get_animation(data.clips[key]).length
+		figure.free()
+	return clip_lengths[data.clips[state]]/rate
+
+func place_model(id,choice,p,yaw,lift,state,since):
+	if not models.has(id):
+		models[id] = make_model(choice,self)
+	var m = models[id]
+	var data = HERO_MODELS[choice]
+	model_used[id] = true
+	m.node.visible = true
+	m.node.transform = Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*data.scale),Vector3(p.x,1.7+lift,p.y))
+	var clip = data.clips[state]
+	var player = m.player
+	if clip != m.clip or (since >= 0 and since < m.since):
+		player.play(clip,0.15 if m.clip != "" else 0.0)
+		if since > 0:
+			player.seek(since*data.rates.get(state,1.0),true)
+		m.clip = clip
+	player.speed_scale = data.rates.get(state,1.0)
+	m.since = since
+
 func brushwork(size):
 	# Original procedural texture: layered value noise, diagonal brush strokes and a faint cloth weave.
 	var noise = FastNoiseLite.new()
@@ -78,6 +139,16 @@ func _ready():
 			tile.material_override = substrate
 			add_child(tile)
 	file.close()
+	# Imported models are lit; the baked map meshes are unshaded and ignore the light.
+	shine.light_cull_mask = 2
+	shine.rotation = Vector3(-0.9,0.6,0)
+	shine.light_energy = 1.1
+	add_child(shine)
+	var air = Environment.new()
+	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	air.ambient_light_color = Color(0.72,0.74,0.82)
+	air.ambient_light_energy = 0.75
+	camera.environment = air
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.near = 0.2
@@ -88,6 +159,7 @@ func _ready():
 
 func begin_frame(center,zoom):
 	used = 0
+	model_used = {}
 	var target = Vector3(center.x,0,center.y+90.0/(zoom*0.8))
 	camera.size = 1440.0/zoom
 	camera.transform = Transform3D(Basis(Vector3(1,0,0),Vector3(0,0.6,-0.8),Vector3(0,0.8,0.6)),target+Vector3(0,2800,2100))
@@ -117,11 +189,15 @@ func place_basis(key,p,m,size,lift,flash):
 func finish_frame():
 	for i in range(used,pool.size()):
 		pool[i].visible = false
+	for id in models:
+		if not model_used.has(id):
+			models[id].node.visible = false
 
 # Dedicated close-up camera. Shares mesh resources, isolates the portrait's world.
 var bust
 var closeup
 var figures=[]
+var busts={}
 func portrait(key,angle,aim,width):
 	if bust==null:
 		bust=SubViewport.new()
@@ -136,6 +212,11 @@ func portrait(key,angle,aim,width):
 		closeup.far=3000
 		bust.add_child(closeup)
 		closeup.current=true
+		closeup.environment=camera.environment
+		var lamp=DirectionalLight3D.new()
+		lamp.light_cull_mask=2
+		lamp.rotation=Vector3(-0.5,0.5,0)
+		bust.add_child(lamp)
 		for i in 3:
 			var actor=MeshInstance3D.new()
 			actor.material_override=substrate
@@ -143,6 +224,18 @@ func portrait(key,angle,aim,width):
 			figures.append(actor)
 	closeup.size=width
 	closeup.position=Vector3(0,aim,1000)
+	# An imported hero plays its idle in the portrait, at the same size as the baked figures.
+	var choice=int(key.right(1)) if key.begins_with("hero") else -1
+	for c in busts:
+		busts[c].node.visible=c==choice
+	if has_model(choice):
+		if not busts.has(choice):
+			busts[choice]=make_model(choice,bust)
+			busts[choice].player.play(HERO_MODELS[choice].clips.idle)
+		busts[choice].node.transform=Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*HERO_MODELS[choice].scale/2.18),Vector3.ZERO)
+		for actor in figures:
+			actor.visible=false
+		return bust.get_texture()
 	# A hero with a baked rest pose (pose0 and so on) is drawn whole.
 	var whole=key.begins_with("hero") and library.has("pose"+key.right(1))
 	for i in 3:
