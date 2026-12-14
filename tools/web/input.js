@@ -67,14 +67,14 @@ function advance(dt){
  if(g.move_vector.mag()>0)a.started=true;
  if(!a.started){g.notice_time-=dt;return}
  g.step(dt);
- if(g.camera_jump){g.camera_jump=false;a.locked=true;a.camera_center=g.heroes[0].pos;}
+ if(g.camera_jump){g.camera_jump=false;a.locked=true;a.camera_center=g.player_hero().pos;}
  for(let key of g.sounds)play(key);g.sounds.length=0;
 }
 let lastTime=0,tick=0;
 function loop(now){
  tick+=min(.1,(now-lastTime)/1000);lastTime=now;
  while(tick>=1/60){advance(1/60);tick-=1/60}
- if(a.locked)a.camera_center=a.game.heroes[0].pos;view.prepare();view._draw();
+ if(a.locked)a.camera_center=a.game.player_hero().pos;view.prepare();view._draw();
  requestAnimationFrame(loop)
 }
 function begin(){

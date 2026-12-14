@@ -91,7 +91,7 @@ func _process(_dt):
 	if not drafting and not paused and get_window().has_focus():
 		$Battlefield.pan_camera(_dt,Input.get_vector("ui_left","ui_right","ui_up","ui_down"))
 	if locked:
-		camera_center = game.heroes[0].pos
+		camera_center = game.player_hero().pos
 	$Battlefield.prepare()
 	$Battlefield.queue_redraw()
 

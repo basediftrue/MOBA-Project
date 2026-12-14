@@ -551,6 +551,12 @@ var notice = ""
 var notice_time = 0.0
 var notice_color = GOLD
 var move_vector = Vector2.ZERO
+# Every unit gets a permanent id number when it is made. Orders and saved
+# references use ids, so a future server and its clients can agree on which
+# unit is which without relying on list positions.
+var next_id = 0
+var team_size = 1
+var player_id = 0
 var stats = {"hunts":0, "attempts":0, "boss_time":0.0, "misses":0, "steals":0, "kills":0, "deaths":0}
 
 func _init(options = {}):
@@ -563,27 +569,19 @@ func _init(options = {}):
 		rng.seed = options.seed
 	else:
 		rng.randomize()
+	team_size = clampi(options.get("team_size",1),1,5)
 	for team in 2:
-		var h = unit("hero", team, SPAWN[team], HERO_HP, HERO_DAMAGE)
-		var choice = selected if team==0 else 6
-		h.merge({"choice":choice,"spell":0.0,"cast_time":0.0,"rage":0.0,"reborn":false,"gift":"","goal":h.pos, "focus":null, "chase":false, "burst":0.0, "blink":0.0,
-			"hide":0, "moss":0, "shard":0, "hearts":0,
-			"channel":0.0, "port":null, "port_id":-1, "tele_cd":0.0, "queued":-1, "cast_target":null, "cast_point":h.pos, "cast_item":-1, "patrol":[], "immune":0.0, "crowns":0, "fangs":0, "hits":0,
-			"retreat":false, "walking":false, "clears":0, "facing":1 if team==0 else -1})
-		heroes.append(h)
-
-		h.merge({"slots":[-1,-1,-1,-1,-1,-1],"tier":1,"xp":0,"gold":3000,"armor":0,"mana":0.0,"max_mana":1,"strength":0,"agility":0,"intellect":0,"speed":0,"reach":REACH[choice],"interval":1.0,"route":[],"next":0,"heading":Vector2(1 if team==0 else -1,0),"refresh":0.0,"aim":h.pos,"attack_move":false,"hold":false,"wants":null})
-		h.merge({"ranks":[0,0,0,0,0] if team==0 else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[selected] if team==0 else "Rival","bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
-		derive(h)
-		h.hp=h.max_hp
-		h.mana=h.max_mana
+		for seat in team_size:
+			add_hero(team,seat)
 		var castle=unit("core",team,HOME[team],60000,300)
 		castle.merge({"armor":45,"reach":830,"title":"Keep"})
 		cores.append(castle)
 		defenses[team].append(castle)
+	player_id=heroes[0].id
 	if not rival_enabled:
-		heroes[1].hp=0
-		heroes[1].respawn=INF
+		for h in team_heroes(1):
+			h.hp=0
+			h.respawn=INF
 	for row in FORTS:
 		var quality=row[2]
 		var tower=unit("tower",row[0],row[1],[4875,8400,4000,5200][quality],[225,1100,700,700][quality])
@@ -612,6 +610,25 @@ func _init(options = {}):
 			routes.append([start]+nav.route(start,mid)+nav.route(mid,end))
 	update_sight()
 
+# Seat 0 on team 0 is the local player. Every other seat is a bot for now.
+# A future server would mark seats as human when a player joins them.
+func add_hero(team,seat):
+	var bot=team!=0 or seat>0
+	var start=SPAWN[team] if seat==0 else nav.snap(SPAWN[team]+Vector2(0,[0,-150,150,-300,300][seat]))
+	var h = unit("hero", team, start, HERO_HP, HERO_DAMAGE)
+	var choice = selected if not bot else 6
+	h.merge({"seat":seat,"bot":bot,"choice":choice,"spell":0.0,"cast_time":0.0,"rage":0.0,"reborn":false,"gift":"","goal":h.pos, "focus":null, "chase":false, "burst":0.0, "blink":0.0,
+		"hide":0, "moss":0, "shard":0, "hearts":0,
+		"channel":0.0, "port":null, "port_id":-1, "tele_cd":0.0, "queued":-1, "cast_target":null, "cast_point":h.pos, "cast_item":-1, "patrol":[], "immune":0.0, "crowns":0, "fangs":0, "hits":0,
+		"retreat":false, "walking":false, "clears":0, "facing":1 if team==0 else -1})
+	heroes.append(h)
+	h.merge({"slots":[-1,-1,-1,-1,-1,-1],"tier":1,"xp":0,"gold":3000,"armor":0,"mana":0.0,"max_mana":1,"strength":0,"agility":0,"intellect":0,"speed":0,"reach":REACH[choice],"interval":1.0,"route":[],"next":0,"heading":Vector2(1 if team==0 else -1,0),"refresh":0.0,"aim":h.pos,"attack_move":false,"hold":false,"wants":null})
+	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[selected] if not bot else ("Ally" if team==0 else "Rival"),"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
+	derive(h)
+	h.hp=h.max_hp
+	h.mana=h.max_mana
+	return h
+
 # Each row maps the map's Z X C V bindings to the hero's internal skills.
 const KEYS=["Z","X","C","V","B"]
 const ROWS=[[1,0,2,3],[0,2,1,3],[0,2,1,3],[0,2,1,3],[2,1,0,3],[0,2,1,3]]
@@ -636,14 +653,15 @@ func update_sight():
 			if u.team==0 and living(u):
 				fog.reveal(u.pos,1250 if u.kind=="core" else (620 if u.kind=="shop" else 1000))
 		fog.freeze()
-	if living(heroes[0]):
-		fog.reveal(heroes[0].pos,1800)
+	for ally in team_heroes(0):
+		if living(ally):
+			fog.reveal(ally.pos,1800)
 	for m in minions:
 		if m.team==0 and m.delay<=0 and living(m):
 			fog.reveal(m.pos,850)
 	if inspected!=null and not visible_unit(inspected):
 		close_panel()
-	var h=heroes[0]
+	var h=player_hero()
 	if living(h.focus) and not visible_unit(h.focus):
 		var last=h.aim
 		command(h,last)
@@ -702,7 +720,7 @@ func cancel_aim():
 	aimed_item=-1
 
 func begin_cast(i,item=-1):
-	var h=heroes[0]
+	var h=player_hero()
 	if not living(h):
 		return false
 	if i<4 and (h.ranks[i]==0 or passive(h,i)):
@@ -728,12 +746,12 @@ func begin_cast(i,item=-1):
 	aimed_item=item
 	return true
 
-func valid_port(u):
-	return living(u) and u.delay<=0 and u.team==0 and u.kind in ["minion","escort","tower","core"]
+func valid_port(u,team=0):
+	return living(u) and u.delay<=0 and u.team==team and u.kind in ["minion","escort","tower","core"]
 
 func target_ok(h,i,u):
 	if i==4:
-		return valid_port(u)
+		return valid_port(u,h.team)
 	if i==5 or (i==2 and h.choice==0):
 		return true
 	if (i==3 and h.choice in [2,3]) or (i==2 and h.choice==4):
@@ -742,7 +760,7 @@ func target_ok(h,i,u):
 		return false
 	if i==0 and h.choice==2:
 		return u.kind not in ["tower","core"] and u!=h
-	if u.team==0:
+	if u.team==h.team:
 		return false
 	if i==3 and h.choice==4:
 		return u.kind=="minion"
@@ -751,7 +769,7 @@ func target_ok(h,i,u):
 	return true
 
 func choose_target(p,u):
-	var h=heroes[0]
+	var h=player_hero()
 	var i=pending
 	if i<0 or not living(h):
 		return false
@@ -819,7 +837,7 @@ func approach_cast(h,dt):
 		command(h,target.pos,target)
 
 func port_step(h,dt):
-	if not valid_port(h.port) or h.port_id not in h.slots:
+	if not valid_port(h.port,h.team) or h.port_id not in h.slots:
 		halt(h)
 		tell("Teleport interrupted    •    Target or staff lost",RED)
 		return
@@ -845,9 +863,67 @@ func port_step(h,dt):
 	sounds.append("blink")
 
 func unit(kind, team, pos, hp, damage):
-	return {"kind":kind, "team":team, "pos":pos, "hp":float(hp), "max_hp":float(hp),
+	next_id+=1
+	return {"id":next_id, "kind":kind, "team":team, "pos":pos, "hp":float(hp), "max_hp":float(hp),
 		"power":damage, "tier":1,"bounty":0,"experience":0,"armor":0,"delay":0.0,"interval":1.08,"corrupt":0.0,"speed":0,"reach":0, "attack":0.0, "flash":0.0, "idle":10.0, "respawn":0.0, "swing":0.0, "acid":0.0}
 
+
+# The hero this computer controls. Never assume it is heroes[0].
+func player_hero():
+	for h in heroes:
+		if h.id==player_id:
+			return h
+	return null
+
+func is_player(u):
+	return u!=null and u.kind=="hero" and u.id==player_id
+
+func team_heroes(team):
+	var result=[]
+	for h in heroes:
+		if h.team==team:
+			result.append(h)
+	return result
+
+func enemy_heroes(team):
+	var result=[]
+	for h in heroes:
+		if h.team!=team and h.team<2:
+			result.append(h)
+	return result
+
+func team_clears(team):
+	var total=0
+	for h in team_heroes(team):
+		total+=h.clears
+	return total
+
+func team_tier(team):
+	var best=1
+	for h in team_heroes(team):
+		best=max(best,h.tier)
+	return best
+
+# An allied hero whose aura reaches this troop, or null.
+func aura_source(m):
+	for h in team_heroes(m.team):
+		if living(h) and h.aura and distance(m,h)<=900:
+			return h
+	return null
+
+func find_unit(id):
+	if id<=0:
+		return null
+	for u in heroes+minions+camps+towers+cores+stores:
+		if u.id==id:
+			return u
+	return null
+
+func find_drop(id):
+	for d in drops:
+		if d.id==id and d.life>0:
+			return d
+	return null
 
 func team_color(team):
 	return TEAL if team == 0 else RED
@@ -897,7 +973,7 @@ func required(h,i):
 	return (h.ranks[i]+1)*10 if i==3 else 1+h.ranks[i]*2
 
 func learn(h,i):
-	if h.team!=0 or i<0 or i>4 or h.points<=0:
+	if h.bot or i<0 or i>4 or h.points<=0:
 		return false
 	if h.ranks[i]>=(4 if i==3 and h.choice==4 else (3 if i==3 else 20)):
 		tell("Maximum rank reached",GOLD)
@@ -916,7 +992,7 @@ func learn(h,i):
 	return true
 
 func trained(h,i):
-	if h.ranks[i]>0 or h.team==1:
+	if h.ranks[i]>0 or h.bot:
 		return true
 	mode=2
 	inspected=null
@@ -1005,7 +1081,7 @@ func xp_gain(h,amount):
 		h.mana+=h.max_mana-old
 		fx("prize",h.pos,h.pos,GOLD,0.8)
 		fx("number",h.pos+Vector2(0,-195),Vector2.ZERO,GOLD,1.45,"Level "+str(h.tier))
-		if h.team==0:
+		if is_player(h):
 			tell("Level "+str(h.tier)+"    •    O to learn a skill",GOLD)
 			sounds.append("prize")
 
@@ -1018,10 +1094,14 @@ func troop_xp(level):
 func reward(source,victim):
 	if source.team>1:
 		return
-	var h=heroes[source.team]
+	for h in team_heroes(source.team):
+		reward_hero(source,victim,h)
+
+# The killing hero takes the gold. Allied heroes nearby share the experience.
+func reward_hero(source,victim,h):
 	if not living(h):
 		return
-	var payout=victim.bounty if source.kind=="hero" else 0
+	var payout=victim.bounty if source.kind=="hero" and source.id==h.id else 0
 	if payout>0:
 		h.gold+=payout
 		if h.team==0:
@@ -1029,14 +1109,13 @@ func reward(source,victim):
 	var xp=victim.experience
 	if victim.kind=="hero":
 		xp=roundi((100+10*(victim.tier-1))*6.6)
-	if xp>0 and (distance(h,victim)<=1400 or (victim.team==2 and source.kind=="hero")):
+	if xp>0 and (distance(h,victim)<=1400 or (victim.team==2 and source.kind=="hero" and source.id==h.id)):
 		xp_gain(h,xp)
 		if h.team==0:
 			fx("number",victim.pos+Vector2(0,-118),Vector2.ZERO,LILAC,1.33,"+"+str(xp)+" XP")
 
 func aura_on(m):
-	var h=heroes[m.team]
-	return living(h) and h.aura and distance(m,h)<=900
+	return aura_source(m)!=null
 
 func select(p,zoom):
 	mode=0
@@ -1070,7 +1149,7 @@ func inspect_at(p,zoom):
 		if dx>maxf(r,14/zoom) or dy>maxf(28,8/zoom) or dy< -tall:
 			continue
 		var score=dx+abs(dy+tall*0.37)
-		if u==heroes[0]:
+		if is_player(u):
 			score+=24
 		if score<best:
 			result=u
@@ -1135,12 +1214,12 @@ func put(h,id):
 			h.slots[target]=row[0]
 			derive(h)
 			fx("prize",h.pos,h.pos,GOLD,0.85)
-			if h.team==0:
+			if is_player(h):
 				tell("Forged    •    "+ITEMS[row[0]][0],GOLD)
 				sounds.append("prize")
 			return true
 	var slot=slot_of(h,-1)
-	if slot<0 and h.team==1:
+	if slot<0 and h.bot:
 		slot=0
 	if slot<0:
 		tell("Inventory full    •    Drop or sell an item first",RED)
@@ -1150,10 +1229,11 @@ func put(h,id):
 	return true
 
 func store_ready():
-	return living(heroes[0]) and inspected!=null and inspected.kind=="shop" and inspected.team==0 and distance(heroes[0],inspected)<=1200
+	var h=player_hero()
+	return living(h) and inspected!=null and inspected.kind=="shop" and inspected.team==h.team and distance(h,inspected)<=1200
 
 func trade(id):
-	var h=heroes[0]
+	var h=player_hero()
 	if mode!=1 or id not in STOCK[vendor] or not store_ready():
 		tell("Move closer to a friendly shop",RED)
 		return false
@@ -1169,7 +1249,7 @@ func trade(id):
 	return true
 
 func sell(slot):
-	var h=heroes[0]
+	var h=player_hero()
 	if slot<0 or slot>=6 or h.slots[slot]<0 or not store_ready():
 		tell("Move near a friendly shop to sell",RED)
 		return
@@ -1187,7 +1267,7 @@ func sell(slot):
 
 func spend(h,amount):
 	if h.mana<amount:
-		if h.team==0:
+		if is_player(h):
 			tell("Not enough mana",LILAC)
 		return false
 	h.mana-=amount
@@ -1203,7 +1283,8 @@ func ground_item(p,id):
 		if not close:
 			break
 		place=nav.snap(p+Vector2.from_angle(i*2.4)*(185+26*i))
-	var d={"pos":place,"item":id,"life":160.0}
+	next_id+=1
+	var d={"id":next_id,"pos":place,"item":id,"life":160.0}
 	drops.append(d)
 	return d
 
@@ -1216,17 +1297,17 @@ func slot_of(h,id):
 func collect(h,d):
 	if d==null or d.life<=0 or not living(h) or distance(h,d)>180:
 		return false
-	if h.team==0:
+	if is_player(h):
 		tell("Picked up    •    "+ITEMS[d.item][0],GOLD)
 	if not put(h,d.item):
 		return false
 	d.life=0
-	if h.team==0:
+	if is_player(h):
 		sounds.append("loot")
 	return true
 
 func inventory(slot,drop):
-	var h=heroes[0]
+	var h=player_hero()
 	if not living(h) or slot<0 or slot>=6 or h.slots[slot]<0:
 		return
 	if h.channel>0 and not drop:
@@ -1251,7 +1332,7 @@ func inventory(slot,drop):
 		elif k in ["pinv","I021"]:
 			h.immune=8
 		elif k in ["shar","fgdg"]:
-			send_unit(0,0,"escort",1800,95,0)
+			send_unit(h.team,0,"escort",1800,95,0)
 		elif k=="pres":
 			h.mana=h.max_mana
 			h.hp=h.max_hp
@@ -1277,7 +1358,7 @@ func inventory(slot,drop):
 			heal(h,1600)
 			h.mana=minf(h.max_mana,h.mana+300)
 			for m in minions:
-				if m.team==0 and distance(h,m)<700:
+				if m.team==h.team and distance(h,m)<700:
 					heal(m,1600)
 		h.item_cd=85 if k=="I03T" else 45
 		return
@@ -1311,7 +1392,7 @@ func ability_cost(h,i):
 	return (125+50*rank) if i==3 else 50+20*rank
 
 func skill_cast(h,i,target=null,dest=Vector2.ZERO):
-	if not living(h) or h.team!=0 or not trained(h,i):
+	if not living(h) or h.bot or not trained(h,i):
 		return
 	if (i==3 and h.spell>0) or (i==2 and h.blink>0):
 		return
@@ -1340,10 +1421,10 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 		elif c in [2,3]:
 			var landing=nav.snap(dest)
 			for j in (2 if c==2 else 1):
-				send_unit(0,0,"escort",1800*rank,170*rank,0)
+				send_unit(h.team,0,"escort",1800*rank,170*rank,0)
 				var guard=minions[minions.size()-1]
 				guard.pos=nav.snap(landing+Vector2(92*j,0))
-				guard.route=nav.route(guard.pos,HOME[1])
+				guard.route=nav.route(guard.pos,HOME[1-h.team])
 				guard.next=0
 			fx("ring",landing,Vector2(240,0),TONES[c],0.6)
 		elif c==4:
@@ -1359,7 +1440,7 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 			target.attack=2.0+rank
 		elif c==4:
 			for m in minions+[h]:
-				if m.team==0 and living(m) and m.pos.distance_to(dest)<300:
+				if m.team==h.team and living(m) and m.pos.distance_to(dest)<300:
 					heal(m,150*rank)
 			fx("ring",dest,Vector2(300,0),TEAL,0.66)
 		else:
@@ -1369,14 +1450,14 @@ func skill_cast(h,i,target=null,dest=Vector2.ZERO):
 	sounds.append("loot")
 
 func pulse(h,center,radius,damage):
-	for foe in enemy_minions(0)+[heroes[1]]+camps:
+	for foe in enemy_minions(h.team)+enemy_heroes(h.team)+camps:
 		if living(foe) and foe.pos.distance_to(center)<=radius and foe.delay<=0:
 			foe.attack=2.6
 			hit(h,foe,damage,true)
 	fx("ring",center,Vector2(radius,0),TONES[h.choice],0.56)
 
 func special(h):
-	if h.team==0:
+	if is_player(h):
 		begin_cast(3)
 
 func roll_drop(table,roll):
@@ -1396,24 +1477,24 @@ func roll_drop(table,roll):
 
 func drop_for(h,c):
 	h.clears+=1
-	if h.team==0:
+	if is_player(h):
 		stats.hunts+=1
 		if c.first==1:
 			stats.steals+=1
 	var id=roll_drop(c.table,rng.randi_range(1,100))
-	if c.elite and h.team==0:
+	if c.elite and is_player(h):
 		stats.attempts+=1
 		if id<0:
 			stats.misses+=1
 	if id<0:
-		if h.team==0:
+		if is_player(h):
 			tell("No item this time    •    "+c.title,GOLD)
 		return
 	var d=ground_item(c.pos,id)
-	if h.team==0:
+	if is_player(h):
 		tell(ITEMS[id][0]+" dropped    •    Right-click to pick up",GOLD)
 		sounds.append("prize" if c.elite else "loot")
-	else:
+	elif h.bot:
 		request_item(h,d)
 
 
@@ -1454,7 +1535,7 @@ func hit(source, victim, damage, magic=false):
 		if victim.corrupt>0:
 			armor-=10
 		if victim.kind in ["minion","escort"] and aura_on(victim):
-			armor+=heroes[victim.team].aura_armor
+			armor+=aura_source(victim).aura_armor
 		damage=max(1,roundi(damage/(1+max(0,armor)*0.06)))
 	victim.hp = maxf(0,victim.hp - damage)
 	victim.flash = 0.13
@@ -1493,7 +1574,7 @@ func hit(source, victim, damage, magic=false):
 		victim.cast_target=null
 		victim.queued=-1
 		victim.patrol=[]
-		if victim.team==0:
+		if is_player(victim):
 			cancel_aim()
 			sight_clock=0
 		victim.wants=null
@@ -1502,10 +1583,10 @@ func hit(source, victim, damage, magic=false):
 		victim.retreat = false
 		victim.chase = false
 		victim.goal = SPAWN[victim.team]
-		if victim.team == 0:
+		if is_player(victim):
 			stats.deaths += 1
 			sounds.append("down")
-		else:
+		elif victim.team!=player_hero().team:
 			stats.kills += 1
 			tell("Rival down   •   Push for 7 seconds",TEAL)
 	fx("ring",victim.pos,Vector2(49,0),GOLD,0.36)
@@ -1548,7 +1629,7 @@ func spawn_wave():
 	for team in 2:
 		var stage=0
 		for gate in 12:
-			if heroes[team].tier>=GATES[gate]:
+			if team_tier(team)>=GATES[gate]:
 				stage=gate
 		for lane in 2:
 			for style in 2:
@@ -1605,15 +1686,15 @@ func wave_step(dt):
 			m.delay-=dt
 			continue
 		var other=1-m.team
-		var ally=heroes[m.team]
-		var buff=aura_on(m)
+		var ally=aura_source(m)
+		var buff=ally!=null
 		var speed=m.speed*(1+ally.stride if buff else 1.0)
 		if scan:
 			var prior=m.mark
 			var radius=max(415,m.reach+55)
 			m.mark=nearest(m,teams[other],radius)
 			if m.mark==null:
-				m.mark=nearest(m,[heroes[other]],m.reach)
+				m.mark=nearest(m,team_heroes(other),m.reach)
 			if m.mark==null and living(prior) and prior.kind in ["tower","core"] and distance(m,prior)<1050:
 				m.mark=prior
 			if m.mark==null:
@@ -1675,13 +1756,13 @@ func tower_step(dt):
 					continue
 				var radius=u.reach if u.kind=="tower" else CORE_ZONE
 				var victim=nearest(u,teams[other],radius)
-				if victim==null and living(heroes[other]) and distance(u,heroes[other])<=radius:
-					victim=heroes[other]
+				if victim==null:
+					victim=nearest(u,team_heroes(other),radius)
 				if victim!=null:
 					u.attack=1.08
 					var time=0.12+distance(u,victim)/1600
 					missiles.append({"pos":u.pos,"source":u,"target":victim,"time":time,"total":time})
-					if victim==heroes[0]:
+					if is_player(victim):
 						sounds.append("warn")
 	for i in range(missiles.size()-1,-1,-1):
 		var m=missiles[i]
@@ -1724,13 +1805,13 @@ func jungle_step(dt):
 			hit(c,target,c.power)
 		if not c.elite:
 			continue
-		if living(heroes[0]) and distance(heroes[0],c) <= 650:
+		if living(player_hero()) and distance(player_hero(),c) <= 650:
 			stats.boss_time += dt
 		c.special -= dt
 		if c.special <= 0:
 			c.special = 4.5
 			strikes.append({"pos":target.pos,"time":1.15,"source":c})
-			if target.team == 0:
+			if is_player(target):
 				sounds.append("warn")
 	for i in range(strikes.size()-1,-1,-1):
 		var s = strikes[i]
@@ -1756,7 +1837,7 @@ func command(h,p,focus=null):
 	h.cast_target=null
 	h.patrol=[]
 	if focus!=null and focus.team==2 and not focus.accessible:
-		if h.team==0:
+		if is_player(h):
 			tell("This region is sealed in this build",RED)
 		return
 	h.wants=null
@@ -1777,7 +1858,7 @@ func halt(h):
 
 func pick_target(p,zoom=0.54):
 	var u=inspect_at(p,zoom)
-	if u!=null and u.team!=0 and u.kind!="shop":
+	if u!=null and u.team!=player_hero().team and u.kind!="shop":
 		return u
 	return null
 func item_at(p,zoom):
@@ -1788,7 +1869,7 @@ func item_at(p,zoom):
 	return null
 
 func patrol_to(p):
-	var h=heroes[0]
+	var h=player_hero()
 	command(h,p)
 	h.patrol=[h.pos,nav.snap(p)]
 	h.attack_move=true
@@ -1796,12 +1877,12 @@ func patrol_to(p):
 func manual_move(p,zoom=0.54,attack=false):
 	var d=item_at(p,zoom)
 	if d!=null:
-		request_item(heroes[0],d)
+		request_item(player_hero(),d)
 		return
 	var target=pick_target(p,zoom)
-	command(heroes[0],target.pos if target!=null else p,target)
+	command(player_hero(),target.pos if target!=null else p,target)
 	if target==null:
-		heroes[0].attack_move=attack
+		player_hero().attack_move=attack
 		fx("ring",nav.snap(p),Vector2(90,0),RED if attack else TEAL,0.42)
 
 func blink(h,direction,using_item=false):
@@ -1819,7 +1900,7 @@ func blink(h,direction,using_item=false):
 			destination=nav.snap(c.pos+side*minf(340,h.reach-20))
 			break
 	if old.distance_to(destination)>1140 or old.distance_to(destination)<40:
-		if h.team==0:
+		if is_player(h):
 			tell("Blink blocked   •   Aim for open ground",RED)
 		return
 	if not using_item and not spend(h,50):
@@ -1837,7 +1918,7 @@ func blink(h,direction,using_item=false):
 	h.wants=null
 	h.chase=false
 	fx("blink",old,h.pos,team_color(h.team),0.32)
-	if h.team==0:
+	if is_player(h):
 		sounds.append("blink")
 
 func get_target(h):
@@ -1846,8 +1927,9 @@ func get_target(h):
 	if h.walking and not h.attack_move:
 		return null
 	var other=1-h.team
-	if living(heroes[other]) and distance(h,heroes[other])<=h.reach:
-		return heroes[other]
+	var foe=nearest(h,team_heroes(other),h.reach)
+	if foe!=null:
+		return foe
 	var t=nearest(h,enemy_minions(h.team),h.reach)
 	if t==null:
 		t=nearest(h,defenses[other],h.reach+82)
@@ -1856,30 +1938,30 @@ func get_target(h):
 func burst(h,target=null):
 	if not living(h) or h.burst > 0 or h.channel > 0 or not trained(h,0):
 		return
-	if h.team==1:
+	if h.bot:
 		target=get_target(h)
 	if not living(target):
 		return
-	if h.team==0 and (not target_ok(h,0,target) or distance(h,target)>cast_range(h,0)):
+	if not h.bot and (not target_ok(h,0,target) or distance(h,target)>cast_range(h,0)):
 		return
 	if not spend(h,ability_cost(h,0)):
 		return
-	h.burst = EDICT[h.ranks[0]-1][2] if h.choice==0 else (CYCLES[h.choice] if h.team==0 else BURST_CD)
+	h.burst = EDICT[h.ranks[0]-1][2] if h.choice==0 else (CYCLES[h.choice] if not h.bot else BURST_CD)
 	h.swing = 0.2
 	h.cast_time=0.56
 	var pos = target.pos
 	var radius = 295 if h.choice==0 else (380 if h.choice==5 else 285)
-	var color = TONES[h.choice] if h.team==0 else RED
+	var color = TONES[h.choice] if not h.bot else RED
 	fx("ring",pos,Vector2(radius,0),color,0.42)
 	var victims = []
-	for u in [heroes[1-h.team]] + defenses[1-h.team] + enemy_minions(h.team) + camps:
+	for u in enemy_heroes(h.team) + defenses[1-h.team] + enemy_minions(h.team) + camps:
 		if u.team == 2 and target.team!=2:
 			continue
 		if living(u) and u.delay<=0 and pos.distance_to(u.pos) <= radius:
 			victims.append(u)
 	if h.choice==0:
 		fx("beam",pos,pos,GOLD,0.4)
-	if h.choice==2 and target.team==0:
+	if h.choice==2 and target.team==h.team:
 		heal(target,180*h.ranks[0]+h.intellect)
 		fx("prize",target.pos,target.pos,TEAL,0.45)
 		sounds.append("loot")
@@ -1887,7 +1969,7 @@ func burst(h,target=null):
 	if h.choice==2:
 		heal(h,100*h.ranks[0])
 		for ally in minions:
-			if ally.team==0 and distance(ally,h)<600:
+			if ally.team==h.team and distance(ally,h)<600:
 				heal(ally,85*h.ranks[0])
 	for u in victims:
 		var damage=EDICT[h.ranks[0]-1][0] if h.choice==0 else 70*h.ranks[0]+h.power+h.intellect
@@ -1902,14 +1984,14 @@ func burst(h,target=null):
 		if h.choice==5:
 			damage += 9
 		hit(h,u,damage,true)
-	if h.team == 0:
+	if is_player(h):
 		sounds.append("burst")
 
 func auto_attack(h,target):
 	h.hits+=1
 	h.attack=h.interval
 	h.swing=0.22
-	if h.team==0:
+	if is_player(h):
 		sounds.append("attack")
 	fx("bolt",h.pos-Vector2(0,88),target.pos,team_color(h.team),0.21)
 	var damage=h.power
@@ -1969,10 +2051,10 @@ func hero_step(h,dt):
 	if h.burn<=0 and owns(h,"I00L"):
 		h.burn=1.0
 		fx("ring",h.pos,Vector2(260,0),RED,0.5)
-		for foe in enemy_minions(h.team)+camps+[heroes[1-h.team]]:
+		for foe in enemy_minions(h.team)+camps+enemy_heroes(h.team):
 			if living(foe) and distance(h,foe)<=260:
 				hit(h,foe,300,true)
-	var steering=h.team==0 and move_vector.length()>0
+	var steering=is_player(h) and move_vector.length()>0
 	h.walking=false
 	if steering:
 		h.route=[]
@@ -2023,8 +2105,10 @@ func hero_step(h,dt):
 		h.heading=(target.pos-h.pos).normalized()
 		auto_attack(h,target)
 
-func decide():
-	var h=heroes[1]
+# Simple bot for every seat without a human. "east" mirrors the map for team 0.
+func decide(h):
+	var home=SPAWN[h.team]
+	var east=1 if h.team==1 else -1
 	if not living(h) or elapsed<1.2 or h.wants!=null:
 		return
 	if h.hp<h.max_hp*0.28:
@@ -2032,32 +2116,32 @@ func decide():
 	if h.hp>=h.max_hp*0.87:
 		h.retreat=false
 	if h.retreat:
-		if h.goal!=SPAWN[1]:
-			command(h,SPAWN[1])
+		if h.goal!=home:
+			command(h,home)
 		return
-	if h.pos.distance_to(SPAWN[1])<1000 and h.gold>=3000 and not owns(h,"I007"):
+	if h.pos.distance_to(home)<1000 and h.gold>=3000 and not owns(h,"I007"):
 		if put(h,ID["I007"]):
 			h.gold-=3000
-	if h.pos.distance_to(SPAWN[1])<1000 and h.gold>=10000:
+	if h.pos.distance_to(home)<1000 and h.gold>=10000:
 		if put(h,ID["I000"]):
 			h.gold-=10000
-	var target=nearest(h,[heroes[0]],610)
+	var target=nearest(h,enemy_heroes(h.team),610)
 	if target==null and h.tier>=6 and int(elapsed)%125<44:
 		for c in camps:
 			if living(c) and c.code=="nanw":
 				target=c
 				break
 	if target==null:
-		target=nearest(h,enemy_minions(1),880)
-	if target==null and h.pos.x>1050:
+		target=nearest(h,enemy_minions(h.team),880)
+	if target==null and h.pos.x*east>1050:
 		if h.goal!=Vector2(0,-670) or h.next>=h.route.size():
 			command(h,Vector2(0,-670))
 			h.attack_move=true
 		return
 	if target==null:
-		target=nearest(h,defenses[0],2100)
+		target=nearest(h,defenses[1-h.team],2100)
 		if target==null:
-			target=cores[0]
+			target=cores[1-h.team]
 	if h.focus!=target or not h.chase:
 		command(h,target.pos,target)
 	if distance(h,target)<=range_to(h,target) and h.burst<=0:
@@ -2088,9 +2172,11 @@ func step(dt):
 		for key in ["attack","flash","swing","acid","corrupt"]:
 			u[key] = maxf(0,u[key]-dt)
 	ai_timer -= dt
-	if ai_timer <= 0 and rival_enabled:
+	if ai_timer <= 0:
 		ai_timer = 0.37 / rival_strength
-		decide()
+		for h in heroes:
+			if h.bot:
+				decide(h)
 	for h in heroes:
 		hero_step(h,dt)
 	wave_step(dt)
@@ -2105,7 +2191,7 @@ func step(dt):
 		# Core health decides a timeout. Camp clears break a tie.
 		var lead = cores[0].hp - cores[1].hp
 		if lead == 0:
-			lead = heroes[0].clears - heroes[1].clears
+			lead = team_clears(0) - team_clears(1)
 		winner = 0 if lead > 0 else (1 if lead < 0 else 2)
 		sounds.append("prize" if winner == 0 else "down")
 

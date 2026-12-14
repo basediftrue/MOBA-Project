@@ -86,7 +86,7 @@ func onscreen(pos):
 
 func prepare():
 	g = a.game
-	me = g.heroes[0]
+	me = g.player_hero()
 	t = a.animation_time
 	cursor = a.pointer
 	request_world()
@@ -146,7 +146,7 @@ func _draw():
 	if a==null or a.game==null:
 		return
 	g=a.game
-	me=g.heroes[0]
+	me=g.player_hero()
 	t=a.animation_time
 	cursor=a.pointer
 	if a.drafting:
@@ -218,7 +218,7 @@ func _draw():
 		if g.visible_unit(m) and onscreen(m.pos):
 			var pt=projected(m.pos)
 			if g.aura_on(m):
-				aura_visual(m,g.heroes[m.team],z)
+				aura_visual(m,g.aura_source(m),z)
 			var r=21 if m.kind=="escort" else 14
 			bar(pt.x-r,pt.y-5*r*z,r*2,4,m.hp/m.max_hp,g.team_color(m.team))
 			if hover==m or focus==m:
@@ -263,7 +263,7 @@ func _draw():
 			bar(pt.x-42,high+8,84,4,h.mana/h.max_mana,Color("3987f3"))
 			panel(pt.x-66,high-5,20,22,GOLD,INK,2)
 			label(str(h.tier),pt.x-56,high+11,14,GOLD)
-			label(g.NAMES[me.choice] if h.team==0 else "Rival",pt.x,high-7,15,WHITE)
+			label(h.title,pt.x,high-7,15,WHITE)
 	for v in g.visuals:
 		if onscreen(v.p) and g.lit(v.p) and (v.kind not in ["bolt","blink","arc"] or g.lit(v.q)):
 			var pos=projected(v.p)
@@ -587,9 +587,10 @@ func unit_stats(u):
 		var creep=u.team==2
 		var army=u.kind in ["minion","escort"]
 		var buff=army and g.aura_on(u)
-		var bonus=g.heroes[u.team].aura_armor if buff else 0
-		var dmg=roundi(u.power*(1+g.heroes[u.team].aura_damage)) if buff else u.power
-		var movement=roundi(u.speed*(1+g.heroes[u.team].stride)) if buff else u.speed
+		var lead=g.aura_source(u) if army else null
+		var bonus=lead.aura_armor if buff else 0
+		var dmg=roundi(u.power*(1+lead.aura_damage)) if buff else u.power
+		var movement=roundi(u.speed*(1+lead.stride)) if buff else u.speed
 		var subtitle="Level "+str(u.tier)+"   •   "+("Jungle" if creep else "Lane troop")
 		if not army and not creep:
 			subtitle="Defensive structure"
@@ -931,7 +932,7 @@ func tooltip(item):
 	var bag=index_at(cursor,true)
 	var cmd=index_at(cursor,false)
 	if bag>=0:
-		var owner=g.heroes[1] if g.inspected==g.heroes[1] else me
+		var owner=g.inspected if g.inspected!=null and g.inspected.kind=="hero" else me
 		if owner.slots[bag]>=0:
 			item_card(owner.slots[bag],false)
 		return
@@ -1005,7 +1006,7 @@ func results():
 	line(Vector2(430,289),Vector2(1010,289),LINE)
 	var s = g.stats
 	var rows = [["Keep HP    /    Ally vs rival","%d    /    %d" % [g.cores[0].hp,g.cores[1].hp]],
-		["Camp clears    /    You vs rival","%d    /    %d" % [me.clears,g.heroes[1].clears]],
+		["Camp clears    /    Your team vs rival","%d    /    %d" % [g.team_clears(0),g.team_clears(1)]],
 		["Time in boss fights","%.1f seconds" % s.boss_time],
 		["Elite drops    /    Rolls","%d    /    %d" % [s.attempts-s.misses,s.attempts]],
 		["Kills    /    Deaths","%d    /    %d" % [s.kills,s.deaths]]]
@@ -1018,7 +1019,7 @@ func results():
 # Shared across native and offline players. Inputs use logical viewport coordinates.
 func action(i):
 	var game=a.game
-	var player=game.heroes[0]
+	var player=game.player_hero()
 	if game.mode>0:
 		if i==11:
 			game.close_panel()
@@ -1059,7 +1060,7 @@ func action(i):
 
 func hotkey(code):
 	var game=a.game
-	var player=game.heroes[0]
+	var player=game.player_hero()
 	if code=="escape":
 		if game.pending>=0 or a.order>0:
 			game.cancel_aim()
@@ -1122,7 +1123,7 @@ func issue(p,mini):
 
 func bag_action(slot,right):
 	var game=a.game
-	if game.inspected==game.heroes[1]:
+	if game.inspected!=null and game.inspected.kind=="hero" and not game.is_player(game.inspected):
 		return
 	a.order=0
 	if game.mode==1 and right:
@@ -1133,7 +1134,7 @@ func bag_action(slot,right):
 func click(p,right):
 	a.pointer=p
 	g=a.game
-	me=g.heroes[0]
+	me=g.player_hero()
 	if a.drafting:
 		for i in 6:
 			if Rect2(112+i*205,198,191,254).has_point(p):
