@@ -6,6 +6,11 @@ extends Node2D
 @export_range(3.0,90.0,1.0) var boss_respawn_seconds: float = 48
 @export_group("Match")
 @export var enable_rival: bool = true
+## Heroes on each side. Only the first hero on your team is yours.
+@export_range(1,5,1) var heroes_per_team: int = 1
+## On: bots play the other seats (demo and testing). Off: the other seats
+## stand still until online play can give them orders.
+@export var bots_fill_seats: bool = true
 @export_range(6.0,90.0,1.0) var wave_interval_seconds: float = 45
 ## Zero gives a fresh random sequence. Any other value repeats it.
 @export var random_seed: int = 0
@@ -45,7 +50,8 @@ func reset():
 	camera_center = Vector2(-7360,16)
 	game = Rules.new({"selected":chosen,
 		"elite_respawn":boss_respawn_seconds, "wave_interval":wave_interval_seconds,
-		"seed":random_seed, "rival_enabled":enable_rival and not practice})
+		"seed":random_seed, "rival_enabled":enable_rival and not practice,
+		"team_size":heroes_per_team, "bots":bots_fill_seats})
 	paused = false
 	started = false
 	animation_time = 0.0

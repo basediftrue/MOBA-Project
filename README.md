@@ -78,4 +78,4 @@ The map script and object data informed shop stock, recipes, rewards and stats. 
 
 The included modeling code builds the low-poly meshes. The live portrait uses the selected actor's 3D model. The draft art and icon sheets were generated for Briarwake. Noto Sans and Liberation Serif licenses are included in art. Review adaptation rights before distributing commercially. No map file or game installation is needed to run this build.
 
-To tune a match, select Arena in Arena.tscn. The Inspector exposes boss respawn, wave interval, rival and seed. See CLAUDE.md for code structure, tests and rebuilds.
+To tune a match, select Arena in Arena.tscn. The Inspector exposes boss respawn, wave interval, rival, heroes per team, bots and seed. Set Heroes Per Team to 5 to watch a 5v5. Only the first hero on your team is yours. See CLAUDE.md for code structure, tests and rebuilds.
