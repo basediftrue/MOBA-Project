@@ -19,13 +19,14 @@ def tint(c,v):
  return tuple(int(max(0,min(255,x*v))) for x in rgb(c))
 def mix(c,d,f):
  return tuple(int(x*(1-f)+y*f) for x,y in zip(rgb(c),rgb(d)))
+SMOOTH=1
 def tri(a,b,c,col,lit=True):
  if lit:
   u,v,w=[d-e for d,e in zip(b,a)];x,y,z=[d-e for d,e in zip(c,a)]
   nx,ny,nz=v*z-w*y,w*x-u*z,u*y-v*x
   dist=sqrt(nx*nx+ny*ny+nz*nz)
   if dist<.0001:return
-  shade=(.8+.31*(-nx*.58+ny*.74+nz*.35)/dist)*U(.956,1.045)
+  shade=(.8+.31*(-nx*.58+ny*.74+nz*.35)/dist)*(U(.956,1.045) if SMOOTH==1 else 1)
   col=tint(col,shade)
  triangles.append((a,b,c,rgb(col)))
 def quad(a,b,c,d,col,lit=True):
@@ -33,6 +34,7 @@ def quad(a,b,c,d,col,lit=True):
 def ring(x,y,z,w,d,n=8,ang=0):
  return [(x+w*cos(ang+2*pi*i/n),y,z+d*sin(ang+2*pi*i/n)) for i in range(n)]
 def cylinder(x,y,z,r1,r2,h,c,n=8,aspect=1,angle=0,lean=0):
+ n=int(n*SMOOTH)
  a=ring(x,y,z,r1,r1*aspect,n,angle)
  b=ring(x+lean,y+h,z,r2,r2*aspect,n,angle)
  for i in range(n):
@@ -40,6 +42,7 @@ def cylinder(x,y,z,r1,r2,h,c,n=8,aspect=1,angle=0,lean=0):
   quad(a[i],b[i],b[j],a[j],c)
   if r2>0:tri((x+lean,y+h,z),b[j],b[i],c)
 def ball(x,y,z,rx,ry,rz,c,n=7,l=4):
+ n,l=int(n*SMOOTH),int(l*SMOOTH)
  a=ring(x,y-ry,z,0,0,n)
  for k in range(1,l+1):
   theta=pi*k/l
@@ -53,6 +56,7 @@ def box(x,y,z,w,h,d,c):
  quad(*b[::-1],c)
 def tube(a,b,r,s,c,n=6):
  import math
+ n=int(n*SMOOTH)
  dx,dy,dz=[q-p for p,q in zip(a,b)]
  length=math.hypot(dx,dy,dz)
  if length<0.01:return
@@ -72,8 +76,11 @@ def band(x,y,z,r,width,c,n=16):
 
 gold='e8a435';glint='ffe391';iron='506878';silver='b5d5df';white='f9f4dc';dark='202035';wood='713c27';leather='9e532e';aqua='3cfbea';ice='65deff';red='df4330'
 def gem(x,y,z,r,c):
+ global SMOOTH
+ keep,SMOOTH=SMOOTH,1
  cylinder(x,y-r*1.5,z,0,r,r*1.65,c,5)
  cylinder(x,y+.15*r,z,r,0,r*1.3,tint(c,1.25),5)
+ SMOOTH=keep
 def face(x,y,z,r,c,hair,eyes='9ffff8',elf=False):
  ball(x,y+2,z,r,r*1.08,r*.97,c,8,5)
  ball(x,y+r*.6,z-2,r*1.1,r*.79,r,hair)
@@ -188,6 +195,46 @@ def hero(i):
   for h in [49,59,79]:cylinder(32,h,20,13,13,4,trim)
   gem(32,69,33,6,glint)
 for i in range(7):hero(i)
+def star(x,y,z,r,c,facing=1):
+ pts=[(x+(r if k%2==0 else r*.42)*sin(k*pi/5),y+(r if k%2==0 else r*.42)*cos(k*pi/5),z) for k in range(10)]
+ for k in range(10):
+  a,b=pts[k],pts[(k+1)%10]
+  tri((x,y,z),a,b,c,False) if facing>0 else tri((x,y,z),b,a,c,False)
+def sky_assist_finery():
+ """Painted-on detail for Sky Assist (hero 0). Uses its own random stream so the rest of the bake is unchanged."""
+ global U
+ saved=U;U=random.Random(2024).uniform
+ section(0)
+ # Gold stars and a blue hem across the white cloak.
+ for x,y,z,r in [(0,31,-19.6,5.5),(-10,17,-21.6,3.6),(10,42,-18.4,3.2),(7,13,-21.8,2.6)]:star(x,y,z,r,glint,-1)
+ cylinder(0,6,-8,23.1,22.2,5,'3875dc',8,.556)
+ # Rune stripes and a diamond on the white front panel.
+ for y in [10,16,27]:quad((-4.6,y,15.6),(4.6,y,15.6),(4.6,y+1.5,15.6),(-4.6,y+1.5,15.6),gold,False)
+ quad((0,19,15.7),(3,22,15.7),(0,25,15.7),(-3,22,15.7),'65deff',False)
+ # Silver clasp chain across the chest.
+ tube((-12,45,9),(12,45,9),1.2,1.2,silver,5)
+ section(0,"arm",-1)
+ # Staff bindings: leather grip, gold rings and a blue ribbon under the head.
+ cylinder(-24,33,19,3.3,3.3,10,leather,6)
+ for y in [24,48,60]:cylinder(-24,y,19,3.6,3.6,2,gold,6)
+ tube((-24,64,19),(-29,52,23),1.2,.6,'3875dc',4)
+ tube((-24,64,19),(-19,50,22),1.2,.6,'3875dc',4)
+ section(0,"arm",1)
+ # Tome: gold covers with a blue spine and a page edge.
+ box(26,53,13,12.5,12.5,1.6,'3159a5')
+ box(26,53,19,13.4,10.5,10,white)
+ U=saved
+# Sky Assist is rebuilt with rounder, finer shapes. The first build above keeps the shared random stream unchanged.
+for name in ['hero0','arm0-1','arm01','leg0-1','leg01']:meshes[name]=[]
+saved_U,U=U,random.Random(2025).uniform
+SMOOTH=2
+hero(0)
+sky_assist_finery()
+SMOOTH=1
+U=saved_U
+# Baked light: a soft top-to-bottom gradient, like a hand-painted texture.
+for name in ['hero0','arm0-1','arm01','leg0-1','leg01']:
+ meshes[name][:]=[(a,b,c,tint(col,.8+.26*min(1,max(0,(a[1]+b[1]+c[1])/240)))) for a,b,c,col in meshes[name]]
 for name,parts in meshes.items():
  if name.startswith(('leg','arm')):
   pivot=23 if name.startswith('leg') else 46

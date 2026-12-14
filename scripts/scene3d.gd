@@ -6,6 +6,29 @@ var used = 0
 var camera = Camera3D.new()
 var substrate = StandardMaterial3D.new()
 var bright = StandardMaterial3D.new()
+# Hand-painted look for Sky Assist: a soft brushed texture multiplied over the vertex colours.
+const PAINTED = ["hero0","arm0-1","arm01","leg0-1","leg01"]
+var painted = StandardMaterial3D.new()
+var painted_bright = StandardMaterial3D.new()
+
+func brushwork(size):
+	# Original procedural texture: layered value noise, diagonal brush strokes and a faint cloth weave.
+	var noise = FastNoiseLite.new()
+	noise.seed = 1907
+	noise.frequency = 0.09
+	noise.fractal_octaves = 3
+	var strokes = FastNoiseLite.new()
+	strokes.seed = 77
+	strokes.frequency = 0.05
+	var image = Image.create(size,size,false,Image.FORMAT_RGB8)
+	for y in size:
+		for x in size:
+			var blot = noise.get_noise_2d(x,y)
+			var brush = strokes.get_noise_2d(x*0.35+y*0.9,y*0.35-x*0.9)
+			var weave = 0.025*sin(x*1.9)*sin(y*1.9)
+			var v = 0.93+0.11*blot+0.07*brush+weave
+			image.set_pixel(x,y,Color(v*1.02,v,v*0.97))
+	return ImageTexture.create_from_image(image)
 
 func _ready():
 	for material in [substrate,bright]:
@@ -14,6 +37,18 @@ func _ready():
 		material.vertex_color_is_srgb = true
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bright.albedo_color = Color(1.5,1.32,1.32)
+	var texture = brushwork(64)
+	for material in [painted,painted_bright]:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.albedo_texture = texture
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3.ONE/26.0
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	painted.albedo_color = Color(1.04,1.04,1.04)
+	painted_bright.albedo_color = Color(1.56,1.37,1.37)
 	var file = FileAccess.open("res://art/arena.bin",FileAccess.READ)
 	for part in file.get_32():
 		var key = file.get_buffer(24).get_string_from_ascii().strip_edges()
@@ -66,7 +101,10 @@ func place(key,p,yaw,size,lift,flash,pitch=0.0):
 	used+=1
 	actor.visible = true
 	actor.mesh = library[key]
-	actor.material_override = bright if flash else substrate
+	if key in PAINTED:
+		actor.material_override = painted_bright if flash else painted
+	else:
+		actor.material_override = bright if flash else substrate
 	actor.transform = Transform3D((Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)).scaled(Vector3.ONE*size),Vector3(p.x,1.7+lift,p.y))
 
 func finish_frame():
@@ -104,5 +142,6 @@ func portrait(key,angle,aim,width):
 		if actor.visible:
 			var id=key if i==0 else "arm"+key.right(1)+("-1" if i==1 else "1")
 			actor.mesh=library[id]
+			actor.material_override=painted if id in PAINTED else substrate
 			actor.transform=Transform3D(Basis(Vector3.UP,angle),Vector3(0,0 if i==0 else 46,0))
 	return bust.get_texture()

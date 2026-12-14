@@ -28,6 +28,10 @@ var me
 var t
 var hover
 var cursor
+# UI-only memory: when each hero's latest auto attack started, by unit id.
+var struck={}
+# UI-only memory: how far each hero has blended into its walk (0 to 1) and when it was last drawn.
+var stride={}
 
 func _ready():
 	a = get_parent()
@@ -124,23 +128,120 @@ func request_world():
 				var yaw=atan2(h.heading.x,h.heading.y)
 				if not a.started:
 					yaw=0.46
-				var swing=sin(h.swing*PI/0.22)
-				var p=h.pos+Vector2(sin(yaw),cos(yaw))*swing*13
-				var lift=8*abs(sin(t*11)) if h.walking else 2+2*sin(t*2.5)
-				# Shift along the orthographic sight line to keep units visible at the forest edge.
-				var walk=sin(t*11) if h.walking else 0
-				var turn=yaw+0.26*swing+0.052*walk
-				var body=p+Vector2(0,360)
-				a.stage.place("hero"+str(h.choice),body,turn,2.18,lift+480,h.flash>0)
-				for side in [-1,1]:
-					var limb=str(h.choice)+str(side)
-					var strike=swing*(-0.86 if side==1 else 0.37)
-					var chant=sin(PI*h.cast_time/0.56)
-					a.stage.place("arm"+limb,body,turn,2.18,lift+480+46*2.18,h.flash>0,side*walk*0.26+strike-0.91*chant)
-					a.stage.place("leg"+limb,body,turn,2.18,lift+480+23*2.18,h.flash>0,-side*walk*0.63)
-					if chant>0.02:
-						a.stage.place("spark",p+Vector2(sin(yaw)*46+side*cos(yaw)*61,cos(yaw)*46-side*sin(yaw)*61),turn,chant,115+38*chant,false)
+				pose_hero(a.stage,h,yaw)
 	a.stage.finish_frame()
+
+
+# Hero figure: body, two arms and two legs. Sky Assist has its own idle, attack and cast poses.
+func pose_hero(stage,h,yaw):
+	if h.choice==0:
+		pose_sky_assist(stage,h,yaw)
+		return
+	var swing=sin(h.swing*PI/0.22)
+	var p=h.pos+Vector2(sin(yaw),cos(yaw))*swing*13
+	var lift=8*abs(sin(t*11)) if h.walking else 2+2*sin(t*2.5)
+	# Shift along the orthographic sight line to keep units visible at the forest edge.
+	var walk=sin(t*11) if h.walking else 0
+	var turn=yaw+0.26*swing+0.052*walk
+	var body=p+Vector2(0,360)
+	stage.place("hero"+str(h.choice),body,turn,2.18,lift+480,h.flash>0)
+	for side in [-1,1]:
+		var limb=str(h.choice)+str(side)
+		var strike=swing*(-0.86 if side==1 else 0.37)
+		var chant=sin(PI*h.cast_time/0.56)
+		stage.place("arm"+limb,body,turn,2.18,lift+480+46*2.18,h.flash>0,side*walk*0.26+strike-0.91*chant)
+		stage.place("leg"+limb,body,turn,2.18,lift+480+23*2.18,h.flash>0,-side*walk*0.63)
+		if chant>0.02:
+			stage.place("spark",p+Vector2(sin(yaw)*46+side*cos(yaw)*61,cos(yaw)*46-side*sin(yaw)*61),turn,chant,115+38*chant,false)
+
+# Smooth 0..1 bump over the span [a, b] of a 0..1 phase.
+func bump(k,a,b):
+	if k<=a or k>=b:
+		return 0.0
+	var f=sin(PI*(k-a)/(b-a))
+	return f*f
+
+# Sky Assist: the staff is in the left arm (side -1), the golden tome in the right.
+# Idle: breathing, a slow look around and a staff flourish every seven seconds.
+# Attack: flick the staff head at the target with a flash from the gem, then recoil.
+# Cast: float up, lift the tome overhead, then bring the staff down in a burst of sparks.
+func pose_sky_assist(stage,h,yaw):
+	var flash=h.flash>0
+	var clock=t+h.id*1.7
+	# Ease in and out of the walk over about a fifth of a second instead of snapping.
+	var blend=stride.get(h.id,[0.0,t])
+	var dt=clampf(t-blend[1],0,0.1)
+	var w=clampf(blend[0]+(dt if h.walking else -dt)*5,0,1)
+	stride[h.id]=[w,t]
+	w=w*w*(3-2*w)
+	var phase=t*8.5
+	var walk=sin(phase)*w
+	var lean=0.07*w
+	var turn=yaw+0.05*walk
+	var lift=(3+3*sin(clock*2.2))*(1-w)+w*(1+4*(1-cos(2*phase))/2)
+	var staff=walk*0.24
+	var tome=-walk*0.22
+	var spark=0.0
+	var gem=0.0
+	if w<1 and h.cast_time<=0:
+		var calm=1-w
+		var cycle=fmod(clock,7.0)/7.0
+		var flourish=bump(cycle,0.58,0.86)*calm
+		turn+=0.2*sin(clock*0.55)*calm
+		staff+=(0.06*sin(clock*2.2))*calm-0.75*flourish
+		tome+=(-0.05*sin(clock*2.2+0.8))*calm+0.25*flourish
+		lean+=-0.04*flourish
+		gem=0.45*flourish
+	# The attack plays over half a second from the shot, longer than the rules' swing timer.
+	var mark=struck.get(h.id,null)
+	if mark==null or mark[0]!=h.hits:
+		mark=[h.hits,t if mark!=null else -9.0]
+		struck[h.id]=mark
+	var since=t-mark[1]
+	if since>=0 and since<0.5 and h.cast_time<=0:
+		var k=since/0.5
+		var strike=bump(k,0,0.5)
+		var recoil=bump(k,0.3,1.0)
+		staff=1.1*strike-0.45*recoil
+		tome=0.35*strike
+		lean=0.13*strike-0.05*recoil
+		turn+=0.2*strike-0.08*recoil
+		gem=maxf(strike,0.4*recoil)
+	var chant=0.0
+	if h.cast_time>0:
+		var k=clampf(1-h.cast_time/0.56,0,1)
+		var rise=bump(k,0,0.8)
+		var slam=bump(k,0.55,1.0)
+		chant=bump(k,0,1.0)
+		lift+=24*rise
+		staff=-1.25*rise+0.7*slam
+		tome=-1.9*rise
+		lean=-0.1*rise+0.16*slam
+		gem=maxf(rise,slam)
+		spark=chant
+	var ahead=Vector2(sin(turn),cos(turn))
+	var p=h.pos+ahead*12*lean/0.13
+	var body=p+Vector2(0,360)
+	var top=lift+480
+	stage.place("hero0",body,turn,2.18,top,flash,lean)
+	# Shoulders follow the lean of the torso.
+	var shoulder=body+ahead*sin(lean)*46*2.18
+	for side in [-1,1]:
+		var swing=staff if side==-1 else tome
+		stage.place("arm0"+str(side),shoulder,turn,2.18,top+46*2.18*cos(lean),flash,swing)
+		stage.place("leg0"+str(side),body,turn,2.18,top+23*2.18,flash,-side*walk*0.5)
+	if gem>0.05:
+		# Gem at the head of the staff: (-24, 33, 19) from the shoulder pivot, rotated by the arm pitch.
+		var y=(33*cos(staff)-19*sin(staff))*2.18
+		var z=(33*sin(staff)+19*cos(staff))*2.18
+		var x=-24*2.18
+		var tip=shoulder+Vector2(x*cos(turn)+z*sin(turn),-x*sin(turn)+z*cos(turn))
+		stage.place("spark",tip,turn+clock*3,0.55+0.75*gem,top+46*2.18+y,false)
+	if spark>0.02:
+		for i in 3:
+			var angle=clock*5+i*TAU/3
+			var ring=body+Vector2(cos(angle),sin(angle))*(70+30*spark)
+			stage.place("spark",ring,angle,0.9*spark,top+60+70*spark+18*sin(angle*2),false)
 
 func _draw():
 	if a==null or a.game==null:
