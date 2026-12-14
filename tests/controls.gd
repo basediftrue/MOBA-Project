@@ -23,6 +23,10 @@ func run():
 	var ui=a.get_node("Battlefield")
 	var g=a.game
 	var h=g.heroes[0]
+	check(h.slots==[g.ID.I01D,g.ID.stel,-1,-1,-1,-1] and h.strength==30,"Starts with Medallion of Courage and Staff of Teleportation")
+	# The rest of this test buys its own staff, so start from an empty bag.
+	h.slots=[-1,-1,-1,-1,-1,-1]
+	g.derive(h)
 	ui.prepare()
 	check(a.practice and not g.rival_enabled,"Practice mode")
 	key(KEY_TAB)
@@ -68,7 +72,7 @@ func run():
 		a._physics_process(0.04)
 	check(h.pos==g.SPAWN[0] and h.channel>0,"Wait four seconds")
 	a._physics_process(0.04)
-	check(g.distance(h,tower)<400 and h.channel==0 and h.tele_cd==90 and g.nav.open_at(h.pos),"Safe landing")
+	check(g.distance(h,tower)<400 and h.channel==0 and h.tele_cd==15 and g.nav.open_at(h.pos),"Safe landing")
 	key(KEY_KP_7)
 	check(g.pending==-1,"Staff cooldown")
 	h.tele_cd=0

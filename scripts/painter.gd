@@ -226,7 +226,7 @@ func _draw():
 	for shot in g.missiles:
 		if (onscreen(shot.target.pos) or onscreen(shot.pos)) and g.lit(shot.pos.lerp(shot.target.pos,1-shot.time/shot.total)):
 			var f=1-shot.time/shot.total
-			var b=projected(shot.pos)-Vector2(0,201*z)
+			var b=projected(shot.pos)-Vector2(0,shot.get("lift",201)*z)
 			var end=projected(shot.target.pos)-Vector2(0,46*z)
 			var head=b.lerp(end,f)-Vector2(0,33*sin(PI*f))
 			var tint=g.team_color(shot.source.team)

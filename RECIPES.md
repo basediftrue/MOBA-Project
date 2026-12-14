@@ -50,7 +50,7 @@ There are 55 listings across six merchants. The order within each shop follows t
 | Item | Gold | Effect or use |
 | --- | ---: | --- |
 | Kelen's Dagger of Escape | 3,000 | Blink toward the cursor |
-| Staff of Teleportation | 150 | Teleport to an allied troop or structure in 4s, 90s cooldown |
+| Staff of Teleportation | 150 | Teleport to an allied troop or structure in 4s, 15s cooldown |
 | Arcane Cover | 12,000 | Spell immunity for 15s |
 | Shield of Honor | 10,000 | +20 Str · +15 armor |
 | Periapt of Power | 10,000 | +16 Str · +16 Agi · +16 Int |

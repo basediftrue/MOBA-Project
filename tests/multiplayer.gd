@@ -62,6 +62,11 @@ func _initialize():
 	# Five heroes a side. Seat 0 of team 0 is the player and the rest are bots.
 	g=Rules.new({"seed":5,"team_size":5})
 	check(g.team_heroes(0)[4].choice==0 and g.team_heroes(1)[2].choice==5,"Bots play their side's hero")
+	var kits=true
+	for h in g.heroes:
+		if g.ID.I01D not in h.slots or g.ID.stel not in h.slots:
+			kits=false
+	check(kits,"Every hero starts with a Medallion of Courage and a Staff of Teleportation")
 	check(g.heroes.size()==10 and g.team_heroes(0).size()==5 and g.team_heroes(1).size()==5,"Ten heroes in a 5v5")
 	var humans=0
 	for h in g.heroes:
@@ -165,6 +170,30 @@ func _initialize():
 	ally.order("move",{"to":Vector2(-5000,900)},seat)
 	check(seat.goal==Vector2(-5000,900),"Any seat can be given orders")
 	ally.release_targets()
+	g.release_targets()
+
+	# Timing from the original map: ranged attacks fly at 900 units a second
+	# and the staff recharges in 15 seconds.
+	g=Rules.new({"seed":2,"rival_enabled":false})
+	me=g.player_hero()
+	var mark=g.towers[0]
+	for t in g.towers:
+		if t.team==1:
+			mark=t
+	# Unit settings must replace the defaults. A Godot merge() keeps old
+	# values unless told to overwrite, which once left heroes with 0 range.
+	check(me.reach==550 and g.team_heroes(1)[0].reach==150 and g.cores[0].reach==830,"Attack ranges come from the data")
+	check(mark.armor>0 and mark.bounty>0 and g.camps[0].bounty>0 and g.heroes[0].bounty==2350,"Armor and bounties come from the data")
+	var hp=mark.hp
+	g.auto_attack(me,mark)
+	var shot=g.missiles[g.missiles.size()-1]
+	check(shot.source.id==me.id and mark.hp==hp and is_equal_approx(shot.time,g.distance(me,mark)/900.0),"Sky Assist fires a missile at 900 speed")
+	var flight=0.0
+	while shot.time>0 and flight<30:
+		g.step(0.05)
+		flight+=0.05
+	check(mark.hp<hp,"The missile lands and deals damage")
+	check(g.TELEPORT_CD==15.0,"Staff of Teleportation recharges in 15 seconds")
 	g.release_targets()
 
 	# Same seed and same orders give the same match. Online play and replays

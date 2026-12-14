@@ -8,7 +8,7 @@ func check(ok,desc):
 		failures+=1
 		push_error(desc)
 func _initialize():
-	var g=Rules.new({"rival_enabled":false,"seed":71})
+	var g=Rules.new({"start_items":[],"rival_enabled":false,"seed":71})
 	var h=g.heroes[0]
 	var camp
 	for c in g.camps:
@@ -65,7 +65,7 @@ func _initialize():
 	check(h.channel==0 and h.pos==start,"Losing staff cancels")
 	g.release_targets()
 	# A wave duels at the lane edge then leaves its route and destroys a tower.
-	g=Rules.new({"rival_enabled":false,"seed":5})
+	g=Rules.new({"start_items":[],"rival_enabled":false,"seed":5})
 	g.spawn_wave()
 	var attacker=g.minions[0]
 	var foe=g.minions[14]
@@ -91,7 +91,7 @@ func _initialize():
 	check(post.hp==0 and valid,"Reach and damage a tower away from the route")
 	g.release_targets()
 	for id in 6:
-		g=Rules.new({"selected":id,"rival_enabled":false})
+		g=Rules.new({"selected":id,"rival_enabled":false,"start_items":[]})
 		h=g.heroes[0]
 		check(g.skill_key(h,3)=="V" and g.ROWS[id].size()==4,"Ultimate slot")
 		for skill in [0,1,2,3]:

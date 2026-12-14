@@ -176,7 +176,7 @@ const STORES = [
 ]
 const ITEMS = [
 	["Kelen's Dagger of Escape",0,0,0,0,0,0,"Blink toward the cursor",3000,0,0,0,0,0,0,0,"desc"],
-	["Staff of Teleportation",1,0,0,0,0,0,"Allied troop or structure   4s channel    90s cooldown",150,0,0,0,0,0,0,0,"stel"],
+	["Staff of Teleportation",1,0,0,0,0,0,"Allied troop or structure   4s channel    15s cooldown",150,0,0,0,0,0,0,0,"stel"],
 	["Arcane Cover",2,0,0,0,0,0,"Spell immunity for 15s",12000,0,0,0,0,0,0,0,"I03T"],
 	["Shield of Honor",3,20,0,0,15,0,"+20 Str  +15 armor",10000,0,0,0,0,0,0,0,"I000"],
 	["Periapt of Power",4,16,16,16,0,0,"+16 Str  +16 Agi  +16 Int",10000,0,0,0,0,0,0,0,"I020"],
@@ -560,6 +560,9 @@ var move_vector = Vector2.ZERO
 var next_id = 0
 var team_size = 1
 var bots = true
+# Every hero starts carrying these. Tests that need an empty bag pass [].
+const START_ITEMS = ["I01D","stel"]
+var start_items = START_ITEMS
 var player_id = 0
 var stats = {"hunts":0, "attempts":0, "boss_time":0.0, "misses":0, "steals":0, "kills":0, "deaths":0}
 
@@ -575,11 +578,12 @@ func _init(options = {}):
 		rng.randomize()
 	team_size = clampi(options.get("team_size",1),1,5)
 	bots = options.get("bots",true)
+	start_items = options.get("start_items",START_ITEMS)
 	for team in 2:
 		for seat in team_size:
 			add_hero(team,seat)
 		var castle=unit("core",team,HOME[team],60000,300)
-		castle.merge({"armor":45,"reach":830,"title":"Keep"})
+		castle.merge({"armor":45,"reach":830,"title":"Keep"},true)
 		cores.append(castle)
 		defenses[team].append(castle)
 	player_id=heroes[0].id
@@ -590,21 +594,21 @@ func _init(options = {}):
 	for row in FORTS:
 		var quality=row[2]
 		var tower=unit("tower",row[0],row[1],[4875,8400,4000,5200][quality],[225,1100,700,700][quality])
-		tower.merge({"armor":[20,25,40,30][quality],"title":["Guard Tower","Arcane Tower","Cannon Tower","Siege Tower"][quality],"bounty":[750,1800,850,1150][quality],"experience":165})
+		tower.merge({"armor":[20,25,40,30][quality],"title":["Guard Tower","Arcane Tower","Cannon Tower","Siege Tower"][quality],"bounty":[750,1800,850,1150][quality],"experience":165},true)
 		tower.reach=[850,950,850,850][quality]
 		tower.quality=quality
 		towers.append(tower)
 		defenses[row[0]].append(tower)
 	for row in STORES:
 		var stall=unit("shop",row[1],Vector2(row[2],row[3]),1,0)
-		stall.merge({"vendor":row[0],"title":VENDORS[row[0]]})
+		stall.merge({"vendor":row[0],"title":VENDORS[row[0]]},true)
 		stores.append(stall)
 	for row in CAMP_SPOTS:
 		var spec=SPECIES[row[0]]
 		var c=unit(spec[1],2,Vector2(row[1],row[2]),spec[3],spec[4])
 		var chance_table=[42,59,80,100,0,0,0,68,52]
 		var special_area=row[1]>=3744 and row[1]<=8064 and row[2]<=-8128
-		c.merge({"tier":spec[2],"title":spec[0],"armor":spec[5],"bounty":spec[6],"interval":spec[7],"reach":spec[8],"code":spec[9],"table":row[3],"odds":chance_table[row[3]] if row[3]>=0 else 0,"experience":3000 if special_area else 0,"accessible":row[4]==1,"elite":spec[2]>=30,"special":2.6,"engaged":false,"first":-1})
+		c.merge({"tier":spec[2],"title":spec[0],"armor":spec[5],"bounty":spec[6],"interval":spec[7],"reach":spec[8],"code":spec[9],"table":row[3],"odds":chance_table[row[3]] if row[3]>=0 else 0,"experience":3000 if special_area else 0,"accessible":row[4]==1,"elite":spec[2]>=30,"special":2.6,"engaged":false,"first":-1},true)
 		camps.append(c)
 	for team in 2:
 		var side=1 if team==0 else -1
@@ -628,10 +632,12 @@ func add_hero(team,seat):
 	h.merge({"seat":seat,"bot":bot,"choice":choice,"spell":0.0,"cast_time":0.0,"rage":0.0,"reborn":false,"gift":"","goal":h.pos, "focus":null, "chase":false, "burst":0.0, "blink":0.0,
 		"hide":0, "moss":0, "shard":0, "hearts":0,
 		"channel":0.0, "port":null, "port_id":-1, "tele_cd":0.0, "queued":-1, "cast_target":null, "cast_point":h.pos, "cast_item":-1, "patrol":[], "immune":0.0, "crowns":0, "fangs":0, "hits":0,
-		"retreat":false, "walking":false, "clears":0, "facing":1 if team==0 else -1})
+		"retreat":false, "walking":false, "clears":0, "facing":1 if team==0 else -1},true)
 	heroes.append(h)
-	h.merge({"slots":[-1,-1,-1,-1,-1,-1],"tier":1,"xp":0,"gold":3000,"armor":0,"mana":0.0,"max_mana":1,"strength":0,"agility":0,"intellect":0,"speed":0,"reach":REACH[choice],"interval":1.0,"route":[],"next":0,"heading":Vector2(1 if team==0 else -1,0),"refresh":0.0,"aim":h.pos,"attack_move":false,"hold":false,"wants":null})
-	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[choice],"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0})
+	h.merge({"slots":[-1,-1,-1,-1,-1,-1],"tier":1,"xp":0,"gold":3000,"armor":0,"mana":0.0,"max_mana":1,"strength":0,"agility":0,"intellect":0,"speed":0,"reach":REACH[choice],"interval":1.0,"route":[],"next":0,"heading":Vector2(1 if team==0 else -1,0),"refresh":0.0,"aim":h.pos,"attack_move":false,"hold":false,"wants":null},true)
+	h.merge({"ranks":[0,0,0,0,0] if not bot else [1,0,0,0,0],"points":1,"perm":[0,0,0,0,0,0,0,0,0,0,0],"title":NAMES[choice],"bounty":2350,"item_cd":0.0,"vamp":0.0,"ward":0.0,"salve":0.0,"block":0.0,"burn":0.0},true)
+	for i in start_items.size():
+		h.slots[i]=ID[start_items[i]]
 	derive(h)
 	h.hp=h.max_hp
 	h.mana=h.max_mana
@@ -643,7 +649,11 @@ const ROWS=[[1,0,2,3],[0,2,1,3],[0,2,1,3],[0,2,1,3],[2,1,0,3],[0,2,1,3]]
 const SPELL_RANGE=[[850,0,1000,0],[725,0,1000,1100],[800,0,280,650],[950,0,425,1000],[850,0,1025,750],[900,0,0,0]]
 const TELEPORT_ITEMS=["stel","I03U","I047"]
 const TELEPORT_TIME=4.0
-const TELEPORT_CD=90.0
+# The original map: 4 second channel, 15 second cooldown.
+const TELEPORT_CD=15.0
+# Missile speeds in units per second from the original map. Ranged heroes use
+# 900, Demonic (arcane) towers 700 and other towers about 1800.
+const HERO_MISSILE=900.0
 const FogGrid=preload("res://scripts/fog.gd")
 var fog=FogGrid.new()
 var sight_clock=0.0
@@ -1652,7 +1662,7 @@ func enemy_minions(team):
 func send_unit(team,lane,kind,hp,dmg,offset,info=[]):
 	var path=routes[team*2+lane]
 	var m=unit(kind,team,path[0],hp,dmg)
-	m.merge({"route":path,"next":1,"delay":offset,"heading":Vector2(1 if team==0 else -1,0),"mark":null,"reach":220,"title":"Guardian","speed":320,"interval":1.2,"tier":6,"bounty":100,"experience":troop_xp(6)})
+	m.merge({"route":path,"next":1,"delay":offset,"heading":Vector2(1 if team==0 else -1,0),"mark":null,"reach":220,"title":"Guardian","speed":320,"interval":1.2,"tier":6,"bounty":100,"experience":troop_xp(6)},true)
 	if info.size()>0:
 		m.title=info[0]
 		m.tier=info[1]
@@ -1662,7 +1672,7 @@ func send_unit(team,lane,kind,hp,dmg,offset,info=[]):
 		m.speed=info[7]
 		m.reach=info[8]
 		m.experience=troop_xp(m.tier)
-	m.merge({"detour":[],"detour_next":0,"offroad":false,"detour_goal":m.pos})
+	m.merge({"detour":[],"detour_next":0,"offroad":false,"detour_goal":m.pos},true)
 	minions.append(m)
 
 func spawn_wave():
@@ -1802,7 +1812,7 @@ func tower_step(dt):
 					victim=nearest(u,team_heroes(other),radius)
 				if victim!=null:
 					u.attack=1.08
-					var time=0.12+distance(u,victim)/1600
+					var time=0.12+distance(u,victim)/(700.0 if u.kind=="tower" and u.quality==1 else 1800.0)
 					missiles.append({"pos":u.pos,"source":u,"target":victim,"time":time,"total":time})
 					if is_player(victim):
 						sounds.append("warn")
@@ -1811,7 +1821,10 @@ func tower_step(dt):
 		m.time-=dt
 		if m.time<=0 or not living(m.target):
 			if living(m.target):
-				hit(m.source,m.target,m.source.power)
+				if m.source.kind=="hero":
+					land(m.source,m.target,m.damage)
+				else:
+					hit(m.source,m.target,m.source.power)
 				fx("ring",m.target.pos,Vector2(72,0),team_color(m.source.team),0.2)
 			missiles.remove_at(i)
 	for i in range(drops.size()-1,-1,-1):
@@ -1935,7 +1948,7 @@ func order(kind,data={},h=null):
 	if h==null:
 		return false
 	var o={"kind":kind,"hero":h.id,"time":elapsed}
-	o.merge(data)
+	o.merge(data,true)
 	orders.append(o)
 	if orders.size()>400:
 		orders.remove_at(0)
@@ -2091,7 +2104,9 @@ func auto_attack(h,target):
 	h.swing=0.22
 	if is_player(h):
 		sounds.append("attack")
-	fx("bolt",h.pos-Vector2(0,88),target.pos,team_color(h.team),0.21)
+	var ranged=h.reach>=250
+	if not ranged:
+		fx("bolt",h.pos-Vector2(0,88),target.pos,team_color(h.team),0.21)
 	var damage=h.power
 	var roll=rng.randi_range(1,10000)
 	if owns(h,"I004") and roll<=5000:
@@ -2119,9 +2134,17 @@ func auto_attack(h,target):
 			damage+=12
 	if damage>=h.power*3:
 		fx("number",target.pos-Vector2(0,60),Vector2.ZERO,RED,0.8,str(damage)+"!")
+	if ranged:
+		var time=distance(h,target)/HERO_MISSILE
+		missiles.append({"pos":h.pos,"source":h,"target":target,"time":time,"total":time,"damage":damage,"lift":88})
+		return
+	land(h,target,damage)
+
+# An attack arriving. Ranged attacks call this when the missile lands.
+func land(h,target,damage):
 	var old=target.hp
 	hit(h,target,damage)
-	if target.kind not in ["tower","core"]:
+	if target.kind not in ["tower","core"] and living(h):
 		heal(h,(old-target.hp)*(h.drain+(0.3 if h.vamp>0 else 0.0)))
 
 
@@ -2294,6 +2317,7 @@ func step(dt):
 		sounds.append("prize" if winner == 0 else "down")
 
 func release_targets():
+	missiles=[]
 	for m in minions:
 		m.mark=null
 	for h in heroes:

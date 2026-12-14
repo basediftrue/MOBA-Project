@@ -9,7 +9,7 @@ func check(value,desc):
 		push_error(desc)
 
 func _initialize():
-	var g=Rules.new({"seed":51,"rival_enabled":false})
+	var g=Rules.new({"seed":51,"rival_enabled":false,"start_items":[]})
 	var h=g.heroes[0]
 	check(h.hp==550 and h.mana==451 and h.power==60 and h.speed==378 and h.gold==3000,"Sky Assist")
 	check(g.camps.size()==137 and g.towers.size()==114 and g.stores.size()==12,"Source counts")
@@ -102,7 +102,7 @@ func _initialize():
 	g.spawn_wave()
 	check(g.minions[-1].title=="Ghoul" and g.minions[37].title=="Archer","Wave upgrade")
 	g.release_targets()
-	g=Rules.new({"seed":8,"rival_enabled":false})
+	g=Rules.new({"seed":8,"rival_enabled":false,"start_items":[]})
 	h=g.heroes[0]
 	var tower=g.defenses[1][1]
 	h.pos=g.nav.snap(tower.pos-Vector2(350,0))
