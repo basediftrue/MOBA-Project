@@ -94,7 +94,7 @@ script='\n'.join((P('tools/web')/(s+'.js')).read_text(encoding='utf-8') for s in
 html='''<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Briarwake | Jungle Arena</title>
+<title>Project OPA | Over Powered Arena</title>
 <style>
 @font-face{font-family:GladeUI;font-style:normal;font-weight:700;src:url("data:font/ttf;base64,UI_FONT") format("truetype")}
 @font-face{font-family:GladeTitle;font-style:normal;font-weight:700;src:url("data:font/ttf;base64,TITLE_FONT") format("truetype")}
@@ -104,7 +104,7 @@ main{height:100%;width:100%;display:grid;place-items:center}
 canvas{display:block;width:min(100vw,177.7777778vh);height:auto;outline:none;touch-action:none;user-select:none;cursor:crosshair}
 #loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font:700 26px GladeTitle,serif;letter-spacing:.05em}
 </style></head>
-<body><main><canvas id="field" width="1440" height="810" aria-label="Briarwake. Choose a hero and press Enter. Press T for solo practice. Right-click to move."></canvas></main>
+<body><main><canvas id="field" width="1440" height="810" aria-label="Project OPA. Choose a hero and press Enter. Press T for solo practice. Right-click to move."></canvas></main>
 <div id="loading" role="status">Entering the glade…</div>
 <noscript>This game requires JavaScript. Download the file and open it locally in Chrome, Edge or Firefox.</noscript>
 <script>
@@ -136,4 +136,4 @@ FONT_LICENSE
 for k,n in [('GOODS_PNG','goods.png'),('UI_FONT','NotoSans-Bold.ttf'),('TITLE_FONT','LiberationSerif-Bold.ttf'),('FIELD_PNG','glade.png'),('UNITS_PNG','champions.png'),('ARENA_BYTES','arena.bin'),('RUNE_PNG','runes.png'),('MAP_PNG','chart.png'),('WALK_BYTES','walk.bin'),('SIGHT_BYTES','sight.bin')]:
  html=html.replace(k,data(n))
 html=html.replace('GAME_SCRIPT',script).replace('FONT_LICENSE',(resource('Sans-License.txt')+'\n'+resource('Serif-License.txt')).replace('--','—'))
-P('../Briarwake-Phase4.html').write_text(html,encoding='utf-8')
+P('../ProjectOPA-Phase4.html').write_text(html,encoding='utf-8')

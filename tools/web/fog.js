@@ -1,5 +1,5 @@
 // Same grid, feathered sight radius, tree line of sight and memory as scripts/fog.gd.
-let sightData;
+let sightData,forestsKnown=false;
 const Fog={new(){
  const n=384, memory=new Uint8Array(n*n).fill(221),mask=memory.slice(),brushes=new Map();
  let staticCount=-1,base=null,dirty=true,layer,paint,pixels,seen=new Uint8Array(0);
@@ -7,6 +7,7 @@ const Fog={new(){
   begin(count){
    dirty=true;
    if(count===staticCount){mask.set(base);return false}
+   if(!forestsKnown&&sightData){forestsKnown=true;for(let i=0;i<n*n;i++)if(sightData[i]===1&&memory[i]>139)memory[i]=139}
    staticCount=count;base=null;mask.set(memory);return true
   },
   freeze(){base=mask.slice()},
@@ -33,11 +34,16 @@ const Fog={new(){
    if(seen.length<count)seen=new Uint8Array(count);
    for(let k=0;k<count;k++){
     const o=k*4,par=brush[o+3];
-    if(par>=0&&seen[par]!==1){seen[k]=0;continue}
+    const ps=par>=0?seen[par]:1;
+    if(ps===0||ps===3){seen[k]=0;continue}
     const xx=x+brush[o],yy=y+brush[o+1];
     if(xx<0||xx>=n||yy<0||yy>=n){seen[k]=0;continue}
     const i=yy*n+xx,v=brush[o+2];
-    seen[k]=par>=0&&sightData&&sightData[i]===1?2:1;
+    // A diagonal step between two trees that touch at the corners is sealed.
+    if(par>=0&&sightData){const px=brush[par*4],py=brush[par*4+1];if(px!==brush[o]&&py!==brush[o+1]&&sightData[(y+py)*n+xx]===1&&sightData[yy*n+x+px]===1){seen[k]=0;continue}}
+    if(par>=0&&sightData&&sightData[i]===1)seen[k]=ps===2?3:2;
+    else if(ps===2){seen[k]=0;continue}
+    else seen[k]=1;
     if(v<mask[i])mask[i]=v;
     if(v<100&&memory[i]>139){memory[i]=139;if(base&&base[i]>139)base[i]=139}
    }

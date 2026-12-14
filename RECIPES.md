@@ -1,4 +1,4 @@
-# Briarwake • Phase 4 shop guide
+# Project OPA • Phase 4 shop guide
 
 ## How to combine items
 
@@ -138,4 +138,4 @@ There are 55 listings across six merchants. The order within each shop follows t
 | Slippers of Agility | +30 Agi · +10% evade |
 | Keen Dagger of Escape | Keen blink |
 
-This guide describes Briarwake’s playable build, adapted from the supplied X3 v3.99K map by Wooj and VidoQ. Effects follow the in-game tooltips. Some triggered effects and combat timings are simplified, and true sight has little use until stealth is implemented.
+This guide describes Project OPA’s playable build, adapted from the supplied X3 v3.99K map by Wooj and VidoQ. Effects follow the in-game tooltips. Some triggered effects and combat timings are simplified, and true sight has little use until stealth is implemented.

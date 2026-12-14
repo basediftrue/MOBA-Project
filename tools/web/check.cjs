@@ -1,6 +1,6 @@
 process.chdir(require('path').resolve(__dirname,'../../..'));
 const {createCanvas,Image,GlobalFonts}=require('@napi-rs/canvas'),fs=require('fs'),vm=require('vm'),assert=require('assert');
-const html=fs.readFileSync('Briarwake-Phase4.html','utf8');
+const html=fs.readFileSync('ProjectOPA-Phase4.html','utf8');
 const code=html.split('<script>')[1].split('</script>')[0];
 const canvas=createCanvas(1440,810);
 canvas.getBoundingClientRect=()=>({left:0,top:0,width:1440,height:810});
@@ -21,7 +21,7 @@ started.then(()=>{
  const key=k=>{events.keydown({key:k,preventDefault(){}});events.keyup({key:k})};
  function click(x,y){events.pointerdown({clientX:x,clientY:y,button:2,preventDefault(){}})}
 
- function shot(n){viewNow();if(process.env.BRIAR_FRAMES)fs.writeFileSync(n.replace('rev/','Briarwake-Phase4-')+'.png',canvas.toBuffer('image/png'))}
+ function shot(n){viewNow();if(process.env.BRIAR_FRAMES)fs.writeFileSync(n.replace('rev/','ProjectOPA-Phase4-')+'.png',canvas.toBuffer('image/png'))}
  shot('rev/draft');
  key('t');key('Enter');assert(a.practice&&!a.drafting);shot('rev/start');
  const left=(x,y)=>events.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});

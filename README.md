@@ -1,10 +1,10 @@
-# Briarwake • Phase 4
+# Project OPA (Over Powered Arena) • Phase 4
 
 An offline, low-poly 3D MOBA for one player. You play Sky Assist for the Alliance against Chieftain and the Horde. Push with allied troops to earn levels, or leave the lane to hunt for a rare drop. Break the Horde keep before they take yours.
 
 ## Play
 
-**Quick play** — Download Briarwake-Phase4.html, open the file in a desktop browser with JavaScript enabled and click inside the game. Everything needed for the match is embedded. The browser may reserve some function keys. The on-screen controls offer another way to use them.
+**Quick play** — Download ProjectOPA-Phase4.html, open the file in a desktop browser with JavaScript enabled and click inside the game. Everything needed for the match is embedded. The browser may reserve some function keys. The on-screen controls offer another way to use them.
 
 **Godot** — Extract the entire source ZIP into its own folder. In Godot 4.7.2 Standard import project.godot, wait for the art to import, then press F5. F8 stops the game. All baked art is included.
 
@@ -76,6 +76,6 @@ This private prototype adapts the supplied Horde vs Alliance X3 v3.99K map by Wo
 
 The map script and object data informed shop stock, recipes, rewards and stats. The demo uses the final item description where the source descriptions disagree. For stock XP values see [Blizzard’s hero reference](https://classic.battle.net/war3/basics/heroes.shtml). Some inherited values, triggered effects, hero abilities, hit timing, navigation, drop pools and the interface are approximations. The match length and first-order start are demo choices. Video playback was unavailable for a frame comparison. No shared team XP split or online multiplayer is implemented.
 
-The included modeling code builds the low-poly meshes. The live portrait uses the selected actor's 3D model. The draft art and icon sheets were generated for Briarwake. Noto Sans and Liberation Serif licenses are included in art. Review adaptation rights before distributing commercially. No map file or game installation is needed to run this build.
+The included modeling code builds the low-poly meshes. The live portrait uses the selected actor's 3D model. The draft art and icon sheets were generated for Project OPA. Noto Sans and Liberation Serif licenses are included in art. Review adaptation rights before distributing commercially. No map file or game installation is needed to run this build.
 
 To tune a match, select Arena in Arena.tscn. The Inspector exposes boss respawn, wave interval, rival, heroes per team, bots and seed. Set Heroes Per Team to 5 to watch a 5v5. Only the first hero on your team is yours. See CLAUDE.md for code structure, tests and rebuilds.

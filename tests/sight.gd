@@ -108,5 +108,54 @@ func _initialize():
 	check(close==0 and g.minions.size()>10,"Troops never overlap in a real match")
 	g.release_targets()
 
+	# Forests are solid: no one-cell crack between trees to walk or see through.
+	walk=FileAccess.get_file_as_bytes("res://art/walk.bin")
+	var cracks=0
+	for y in range(1,383):
+		for x in range(1,383):
+			if walk[y*384+x]:
+				if fog.sight[y*384+x-1]==1 and fog.sight[y*384+x+1]==1:
+					cracks+=1
+				if fog.sight[(y-1)*384+x]==1 and fog.sight[(y+1)*384+x]==1:
+					cracks+=1
+	check(cracks==0,"No walkable crack between trees")
+	# Two trees touching at the corners block sight diagonally.
+	var seal=FogGrid.new()
+	seal.sight=PackedByteArray()
+	seal.sight.resize(384*384)
+	seal.sight[200*384+201]=1
+	seal.sight[201*384+200]=1
+	seal.begin(0)
+	seal.reveal(cell_center(200,200),600)
+	check(seal.sample(cell_center(203,203))>=100 and seal.sample(cell_center(197,197))<100,"Corner-to-corner trees seal a diagonal")
+	# Every neutral camp is reachable from the Alliance base.
+	g=Rules.new({"seed":4,"rival_enabled":false})
+	var home=g.nav.snap(g.HOME[0])
+	var cut=0
+	for row in g.CAMP_SPOTS:
+		var camp=Vector2(row[1],row[2])
+		if g.nav.open_at(camp) and g.nav.route(home,camp).is_empty():
+			cut+=1
+	check(cut==0,"Every open camp spot can still be reached")
+	# Waves keep marching: no troop stands idle for three seconds.
+	var last={}
+	var still={}
+	var stalled=0
+	for f in 30*240:
+		g.step(1.0/30)
+		g.sounds.clear()
+		for m in g.minions:
+			if m.delay>0 or not g.living(m):
+				continue
+			if last.get(m.id,m.pos).distance_to(m.pos)<1.0 and not m.braced:
+				still[m.id]=still.get(m.id,0)+1
+				if still[m.id]==90:
+					stalled+=1
+			else:
+				still[m.id]=0
+			last[m.id]=m.pos
+	check(stalled==0,"Lane troops never stall in the lane")
+	g.release_targets()
+
 	print(count," sight and collision checks, ",failures," failures")
 	quit(failures)

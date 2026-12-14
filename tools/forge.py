@@ -466,6 +466,23 @@ for x in range(-12544,9500,128):
      r=xx+U(-37,37);t=zz+U(-33,33)
      tri((r,0,t),(r+U(-26,26),U(19,63),t+U(-17,17)),(r+17,0,t+4),pick(['83ad49','5a8626','9fb448']),False)
    break
+# Trees that tools/sight.py planted to close forest gaps. Drawn last with
+# their own random stream so the rest of the map keeps its look.
+R=random.Random(5120);U=R.uniform;pick=R.choice
+for x,z,s,typ in layout.get('fill',[]):
+ loc(x,z)
+ c=pick(['387836','4c8c34','407738','376337','599543','40643a'])
+ if z<-5350:c=pick(['7a9839','a2a137','c07622','927c27','64833a'])
+ if z>5500:c=pick(['427844','316f50','317361','3b7044','527255'])
+ x+=U(-14,14);z+=U(-14,14)
+ disc(x+18,.6,z+12,118*s,79*s,'355030',7)
+ cylinder(x,0,z,22*s,14*s,125*s,wood,5)
+ if R.random()<.41:
+  for y,r,f in [(60,118,.71),(114,98,.95),(185,70,1.14)]:
+   cylinder(x,y*s,z,r*s,0,145*s,tint(c,f),7,.91,angle=U(0,1))
+ else:
+  for i in [-1,1,0]:
+   ball(x+i*48*s,(129 if i else 202)*s,z+U(-26,22),86*s,94*s,89*s,tint(c,1 if i else 1.21),6,3)
 mesh('spark')
 gem(0,0,0,12,'ffdd5f')
 gem(0,2,0,9,'fffed7')

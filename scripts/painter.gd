@@ -345,7 +345,7 @@ func map_draw():
 func draft():
 	draw_texture_rect(GLADE,Rect2(0,0,1440,810),false,Color.WHITE)
 	box(0,0,1440,810,Color("021217cb"))
-	label("B R I A R W A K E",720,80,44,GOLD,0,TITLE)
+	label("P R O J E C T   O P A",720,80,44,GOLD,0,TITLE)
 	label("Alliance    vs    Horde",720,132,31,WHITE,0,TITLE)
 	label("You lead the Alliance as Sky Assist",720,166,16,DULL)
 	for side in 2:

@@ -18,6 +18,12 @@ func _init():
 	var img = Image.create(N,N,false,Image.FORMAT_RGBA8)
 	img.fill(bg)
 	memory = img.get_data()
+	# Forests are known ground: they show dimmed under fog from the start
+	# instead of black, as on the original map.
+	if sight.size()==N*N:
+		for i in N*N:
+			if sight[i]==1:
+				memory[i*4+3]=139
 	mask = memory.duplicate()
 
 func begin(count:int):
@@ -36,7 +42,9 @@ func freeze():
 # Each brush lists the cells around a viewer, nearest first. Every cell names a
 # parent: the next cell back toward the viewer on a straight line. A cell is in
 # sight only if its parent is in sight and is not a tree, so trees cast shadows
-# the way they do in Warcraft 3. The viewer's own cell never blocks.
+# the way they do in Warcraft 3. The viewer's own cell never blocks. Sight
+# reaches two trees deep so the forest edge shows, but never out the far side.
+# seen: 0 hidden, 1 open, 2 first tree, 3 second tree (blocks).
 func brush_for(radius:int) -> PackedInt32Array:
 	if brushes.has(radius):
 		return brushes[radius]
@@ -72,7 +80,8 @@ func reveal(p:Vector2, radius:int):
 	for k in n:
 		var o:int=k*4
 		var par:int=data[o+3]
-		if par>=0 and seen[par]!=1:
+		var ps:int=seen[par] if par>=0 else 1
+		if ps==0 or ps==3:
 			seen[k]=0
 			continue
 		var xx:int=x+data[o]
@@ -81,7 +90,20 @@ func reveal(p:Vector2, radius:int):
 			seen[k]=0
 			continue
 		var cell:int=yy*N+xx
-		seen[k]=2 if par>=0 and sight.size()==N*N and sight[cell]==1 else 1
+		# A diagonal step between two trees that touch at the corners is sealed.
+		if par>=0 and sight.size()==N*N:
+			var px:int=data[par*4]
+			var py:int=data[par*4+1]
+			if px!=data[o] and py!=data[o+1] and sight[(y+py)*N+xx]==1 and sight[yy*N+x+px]==1:
+				seen[k]=0
+				continue
+		if par>=0 and sight.size()==N*N and sight[cell]==1:
+			seen[k]=3 if ps==2 else 2
+		elif ps==2:
+			seen[k]=0
+			continue
+		else:
+			seen[k]=1
 		var i:int=cell*4+3
 		var v:int=data[o+2]
 		if v<mask[i]:

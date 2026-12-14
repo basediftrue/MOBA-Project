@@ -1696,7 +1696,7 @@ func send_unit(team,lane,kind,hp,dmg,offset,info=[]):
 		m.speed=info[7]
 		m.reach=info[8]
 		m.experience=troop_xp(m.tier)
-	m.merge({"detour":[],"detour_next":0,"offroad":false,"detour_goal":m.pos,"braced":false},true)
+	m.merge({"detour":[],"detour_next":0,"offroad":false,"detour_goal":m.pos,"braced":false,"aim_at":m.pos,"detour_arrive":TROOP_ARRIVE},true)
 	minions.append(m)
 
 func spawn_wave():
@@ -1717,23 +1717,28 @@ func spawn_wave():
 					send_unit(team,lane,"minion",row[2],row[3],style*3.0+i*0.48,row)
 
 
-func follow(u,speed,dt):
+# arrive is how close counts as reaching a waypoint. Troops use a wide
+# margin: with collision, a whole wave can never stand on the same point.
+func follow(u,speed,dt,arrive=0.01):
 	if u.next>=u.route.size():
 		return false
 	var dest=u.route[u.next]
 	if u.pos.distance_to(dest)>0.05:
 		u.heading=(dest-u.pos).normalized()
 	u.pos=u.pos.move_toward(dest,speed*dt)
-	if u.pos.distance_to(dest)<0.01:
+	if u.pos.distance_to(dest)<arrive:
 		u.next+=1
 	return true
 
+const TROOP_ARRIVE=72.0
+
 # Stay with the lane while fighting a wave. Once clear, close on a nearby
 # defensive structure even if its footprint sits away from the road.
-func march(m,goal):
+func march(m,goal,arrive=TROOP_ARRIVE):
 	m.detour=nav.route(m.pos,goal)
 	m.detour_next=0
 	m.detour_goal=goal
+	m.detour_arrive=arrive
 
 func advance_detour(m,speed,dt):
 	if m.detour_next>=m.detour.size():
@@ -1741,9 +1746,32 @@ func advance_detour(m,speed,dt):
 	var dest=m.detour[m.detour_next]
 	m.heading=(dest-m.pos).normalized()
 	m.pos=m.pos.move_toward(dest,speed*dt)
-	if m.pos.distance_to(dest)<0.05:
+	var last=m.detour_next==m.detour.size()-1
+	if m.pos.distance_to(dest)<(m.detour_arrive if last else TROOP_ARRIVE):
 		m.detour_next+=1
 	return true
+
+# Where a troop should stand to hit its target: a free spot just inside its
+# range, on the near side if possible, otherwise further around the target.
+# This makes troops wrap around a fight instead of queueing behind allies.
+func approach_point(m,target,reach):
+	var away=m.pos-target.pos
+	if away.length()<1:
+		away=-m.heading
+	away=away.normalized()
+	var ring=maxf(reach-30,body_size(m)+body_size(target)+4)
+	for a in [0.0,0.4,-0.4,0.8,-0.8,1.2,-1.2,1.6,-1.6,2.0,-2.0]:
+		var spot=target.pos+away.rotated(a)*ring
+		if not nav.open_at(spot):
+			continue
+		var free=true
+		for o in minions+heroes:
+			if o.id!=m.id and living(o) and o.pos.distance_to(spot)<body_size(m)+body_size(o)-4:
+				free=false
+				break
+		if free:
+			return spot
+	return target.pos+away*ring
 
 func wave_step(dt):
 	wave_clock-=dt
@@ -1778,8 +1806,9 @@ func wave_step(dt):
 				m.mark=nearest(m,defenses[other],960)
 			if m.mark!=null:
 				var gap=m.reach+(182 if m.mark.kind in ["core","tower"] else 0)
-				if distance(m,m.mark)>gap and (m.mark!=prior or m.detour_goal.distance_to(m.mark.pos)>80):
-					march(m,m.mark.pos)
+				if distance(m,m.mark)>gap and (prior==null or m.mark.id!=prior.id or m.aim_at.distance_to(m.mark.pos)>80):
+					march(m,approach_point(m,m.mark,gap),24.0)
+					m.aim_at=m.mark.pos
 			elif prior!=null and m.offroad:
 				var back=m.route[min(m.next,m.route.size()-1)]
 				march(m,back)
@@ -1791,14 +1820,15 @@ func wave_step(dt):
 			if m.offroad:
 				continue
 			if not advance_detour(m,speed,dt):
-				follow(m,speed,dt)
+				follow(m,speed,dt,TROOP_ARRIVE)
 			continue
 		var reach=m.reach+(182 if target.kind in ["tower","core"] else 0)
 		if distance(m,target)>reach:
 			if advance_detour(m,speed,dt):
 				m.offroad=true
 			elif scan:
-				march(m,target.pos)
+				march(m,approach_point(m,target,reach),24.0)
+				m.aim_at=target.pos
 			continue
 		m.braced=true
 		m.heading=(target.pos-m.pos).normalized()
@@ -1864,6 +1894,12 @@ func separate():
 						var share=0.5
 						if o.kind=="hero" or (o.braced and not u.braced):
 							share=0.9
+							# Slide around the blocker toward where this troop is heading.
+							var side=Vector2(-gap.y,gap.x)/d
+							var lean=side.dot(u.heading)
+							if abs(lean)<0.05:
+								lean=1.0 if u.id%2==0 else -1.0
+							push+=side*sign(lean)*(room-d)*0.7
 						elif u.braced and not o.braced:
 							share=0.1
 						push+=gap/d*(room-d)*share
